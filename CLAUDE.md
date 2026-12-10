@@ -59,6 +59,7 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
 | 21/07 – 20/08 | Tarifs livraison + badge Stripe (11/08) | Mots-clés newsletter (12/08), mots-clés Paris (13/08) |
 | 21/09 – 20/10 | Mots-clés Alep / Yvelines / cadeaux (28/09) | Commande sans compte (28/09, évolution) ; mots-clés huiles (05/10) ; section SEO page Yvelines (05/10, annoncée comme offerte) |
 | 21/10 – 20/11 | Nouvelle adresse de la boutique à Rambouillet sur tout le site (10/11) | Page locale Maurepas réécrite pour Rambouillet + redirection 301 (10/11, évolution) |
+| 21/11 – 20/12 | Annonce du marché de Noël de Maurepas, 11-13/12 : bandeau + bloc d'accueil (10/12) | |
 
 ## Stack
 - Next.js 15 (App Router, TypeScript, Tailwind) en front headless, sur Vercel.
@@ -72,6 +73,9 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   4,90 €, Click & Collect gratuit, port offert dès 39 €).
 - Rate limit : Upstash si configuré, sinon en mémoire. GA4 chargé seulement après
   consentement cookies.
+- Annonces datées (promo, événement) : une entrée dans `components/promo/campaigns.ts`
+  suffit. Bandeau sur tout le site, bloc d'accueil si l'entrée porte un `spotlight`,
+  retrait automatique à la date de fin (heure de Paris).
 
 ## Comptes
 - GitHub : organisation `contactnexusdeveloppement-alt` (Ned).

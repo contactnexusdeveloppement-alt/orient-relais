@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getFeaturedWooProducts, getPromoWooProducts, fetchWooCategories } from "@/lib/woocommerce";
 import { fetchWooBrands } from "@/lib/woocommerce-brands";
 import { HeroSection } from "@/components/home/HeroSection";
+import { EventSpotlight } from "@/components/promo/EventSpotlight";
 import { BrandCarousel } from "@/components/home/BrandCarousel";
 import { HomeContent } from "@/components/home/HomeContent";
 import { TrustBadges } from "@/components/home/TrustBadges";
@@ -96,6 +97,9 @@ export default async function Home() {
       />
       {/* Hero Section */}
       <HeroSection />
+
+      {/* Annonce d'événement datée (marché de Noël…) : rien hors campagne */}
+      <EventSpotlight />
 
       {/* Local SEO bar — indexable HTML for "Rambouillet Yvelines Click & Collect" queries */}
       <section

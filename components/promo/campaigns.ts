@@ -11,6 +11,10 @@
  * la logique de date reste donc hors du bundle client.
  */
 
+import { todayInParis } from "./paris-date";
+
+export { todayInParis };
+
 export type Campaign = {
     id: string;
     startDate: string; // YYYY-MM-DD Paris, inclusif
@@ -19,7 +23,22 @@ export type Campaign = {
     emoji: string;
     title: string;
     body: string;
-    variant: "soft" | "strong"; // strong = bg plus marqué, texte plus gros
+    // strong = bg plus marqué, texte plus gros ; festive = annonce d'événement
+    // (fond vert sapin, accents dorés)
+    variant: "soft" | "strong" | "festive";
+    /** Ligne mise en avant entre le titre et le texte (dates d'un événement…). */
+    highlight?: string;
+    /** Lien d'action affiché dans la bannière. */
+    cta?: { label: string; href: string };
+    /** Bloc d'annonce affiché sur la page d'accueil (EventSpotlight). */
+    spotlight?: {
+        eyebrow: string;
+        heading: string;
+        days: { weekday: string; day: string; month: string }[];
+        text: string;
+        links: { label: string; href: string }[];
+        footnote?: string;
+    };
 };
 
 export const CAMPAIGNS: Campaign[] = [
@@ -43,21 +62,40 @@ export const CAMPAIGNS: Campaign[] = [
         body: "Du 18 juin au 18 juillet. Les commandes restent ouvertes, livraison à partir du 20 juillet 2026.",
         variant: "strong",
     },
+    {
+        // Demande du client (mail du 08/12/2026). Il n'a donné ni horaires, ni
+        // lieu, ni numéro de stand : ne pas en ajouter sans sa confirmation.
+        // Retrait automatique après le dimanche 13/12 (borne inclusive).
+        id: "marche-noel-maurepas-2026",
+        startDate: "2026-12-10",
+        endDate: "2026-12-13",
+        priority: 20,
+        emoji: "🎄",
+        title: "Marché de Noël de Maurepas",
+        highlight: "Vendredi 11, samedi 12 et dimanche 13 décembre 2026",
+        body: "Venez découvrir nos coffrets cadeaux, nos miels et nos cosmétiques bio pour les fêtes de fin d'année.",
+        variant: "festive",
+        cta: { label: "Voir les coffrets cadeaux", href: "/categorie/coffrets" },
+        spotlight: {
+            eyebrow: "Du 11 au 13 décembre 2026",
+            heading: "Retrouvez-nous au marché de Noël de Maurepas",
+            days: [
+                { weekday: "Vendredi", day: "11", month: "décembre" },
+                { weekday: "Samedi", day: "12", month: "décembre" },
+                { weekday: "Dimanche", day: "13", month: "décembre" },
+            ],
+            text: "Venez nous y rencontrer et découvrir nos coffrets cadeaux, nos miels et nos cosmétiques bio pour les fêtes de fin d'année.",
+            links: [
+                { label: "Voir les coffrets cadeaux", href: "/categorie/coffrets" },
+                { label: "Voir les miels", href: "/categorie/miel" },
+            ],
+            footnote: "Vous ne pouvez pas venir ? Toute la boutique est aussi en ligne.",
+        },
+    },
 ];
 
 /** ID de la campagne de réapprovisionnement — utilisé par ReapproNotice. */
 export const REAPPRO_CAMPAIGN_ID = "reappro-2026";
-
-/** Date du jour au format YYYY-MM-DD dans le fuseau Europe/Paris. */
-export function todayInParis(): string {
-    // "en-CA" produit toujours YYYY-MM-DD, donc triable lexicographiquement.
-    return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Europe/Paris",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-    }).format(new Date());
-}
 
 /** Une campagne est-elle active à la date donnée (bornes inclusives) ? */
 export function isActiveOn(campaign: Campaign, today: string): boolean {
