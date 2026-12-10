@@ -26,3 +26,17 @@ describe("campagne marché de Noël de Maurepas 2026", () => {
         expect(days).toEqual(["Vendredi 11", "Samedi 12", "Dimanche 13"]);
     });
 });
+
+describe("liste de produits du marché de Noël", () => {
+    const items = getActiveCampaign("2026-12-11")?.spotlight?.items ?? [];
+
+    it("reste courte pour tenir sur un téléphone", () => {
+        expect(items.length).toBeGreaterThan(0);
+        expect(items.length).toBeLessThanOrEqual(12);
+    });
+
+    it("ne dit « bio » que pour les gammes certifiées au catalogue", () => {
+        const bio = items.filter((i) => /\bbio\b/i.test(i));
+        expect(bio).toEqual(["Cosmétiques bio", "Huiles essentielles bio"]);
+    });
+});

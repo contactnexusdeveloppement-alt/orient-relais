@@ -17,7 +17,7 @@ export function EventSpotlight() {
     const campaign = getActiveCampaign();
     if (!campaign?.spotlight) return null;
 
-    const { eyebrow, heading, days, text, links, footnote } = campaign.spotlight;
+    const { eyebrow, heading, days, text, items, links, footnote } = campaign.spotlight;
     const [primaryLink, ...otherLinks] = links;
 
     return (
@@ -68,6 +68,19 @@ export function EventSpotlight() {
                     <p className="mx-auto mt-7 max-w-xl text-base md:text-lg leading-relaxed text-stone-100">
                         {text}
                     </p>
+
+                    {items && items.length > 0 && (
+                        <ul className="mx-auto mt-4 flex max-w-2xl flex-wrap justify-center gap-2">
+                            {items.map((item) => (
+                                <li
+                                    key={item}
+                                    className="rounded-full border border-amber-300/40 bg-white/10 px-3 py-1.5 text-sm md:text-base font-medium text-white"
+                                >
+                                    {item}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
 
                     <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
                         {primaryLink && (

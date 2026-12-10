@@ -36,6 +36,8 @@ export type Campaign = {
         heading: string;
         days: { weekday: string; day: string; month: string }[];
         text: string;
+        /** Liste courte affichée en pastilles sous le texte (produits, thèmes…). */
+        items?: string[];
         links: { label: string; href: string }[];
         footnote?: string;
     };
@@ -84,12 +86,32 @@ export const CAMPAIGNS: Campaign[] = [
                 { weekday: "Samedi", day: "12", month: "décembre" },
                 { weekday: "Dimanche", day: "13", month: "décembre" },
             ],
-            text: "Venez nous y rencontrer et découvrir nos coffrets cadeaux, nos miels et nos cosmétiques bio pour les fêtes de fin d'année.",
+            text: "Venez nous y rencontrer et découvrir nos idées cadeaux pour les fêtes de fin d'année :",
+            // Liste donnée par le client (10/12). « bio » seulement là où une
+            // gamme certifiée existe au catalogue (Cosmos Organic, huiles
+            // essentielles Terra Etica bio). Miels, bonbons, savons et huiles
+            // végétales : sans « bio » tant que le client n'a pas fourni de
+            // certificat. « Les Ruchers de l'Espoir » : nom non vérifié, à
+            // ajouter quand le client l'aura confirmé par écrit.
+            items: [
+                "Miels",
+                "Bonbons au miel",
+                "Bougies en cire d'abeille",
+                "Cosmétiques bio",
+                "Savons d'Alep",
+                "Huiles végétales",
+                "Huiles essentielles bio",
+                "Coffrets cadeaux et parfums",
+                "Idées cadeaux",
+                "Sacs artisanaux",
+                "Vases en céramique",
+                "Supports de téléphone",
+            ],
             links: [
                 { label: "Voir les coffrets cadeaux", href: "/categorie/coffrets" },
                 { label: "Voir les miels", href: "/categorie/miel" },
             ],
-            footnote: "Vous ne pouvez pas venir ? Toute la boutique est aussi en ligne.",
+            footnote: "Vous ne pouvez pas venir ? Une partie de ces produits est aussi en vente sur le site.",
         },
     },
 ];
