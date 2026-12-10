@@ -59,7 +59,7 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
 | 21/07 – 20/08 | Tarifs livraison + badge Stripe (11/08) | Mots-clés newsletter (12/08), mots-clés Paris (13/08) |
 | 21/09 – 20/10 | Mots-clés Alep / Yvelines / cadeaux (28/09) | Commande sans compte (28/09, évolution) ; mots-clés huiles (05/10) ; section SEO page Yvelines (05/10, annoncée comme offerte) |
 | 21/10 – 20/11 | Nouvelle adresse de la boutique à Rambouillet sur tout le site (10/11) | Page locale Maurepas réécrite pour Rambouillet + redirection 301 (10/11, évolution) |
-| 21/11 – 20/12 | Annonce du marché de Noël de Maurepas, 11-13/12 : bandeau + bloc d'accueil (10/12) | |
+| 21/11 – 20/12 | Annonce du marché de Noël de Maurepas, 11-13/12 : bandeau + bloc d'accueil (10/12), liste de produits ajoutée au bloc (11/12, même demande) | |
 
 ## Stack
 - Next.js 15 (App Router, TypeScript, Tailwind) en front headless, sur Vercel.
@@ -92,7 +92,25 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   suffisantes pour vérifier qu'il compile ; les appels WooCommerce échouent alors
   proprement).
 
+## Mise en production
+- Adam valide le rendu (captures ou prévisualisation) avant tout changement visible sur
+  `master`. Son accord peut arriver par le gestionnaire Ned : le lire à la source, dans
+  la session gestionnaire, avant de pousser.
+
 ## Points ouverts
+- **Adresse de Rambouillet (alerte du 11/12/2026, décision d'Adam attendue)** : le site
+  présente le 31 rue de la Louvière comme une boutique ouverte lun.-ven. 9 h-18 h avec
+  Click & Collect (réponse d'Adam du 10/11 : « la boutique déménage »). Le 11/12, Adam
+  a parlé de « la zone où il habite ». Si c'est le domicile de Georges et qu'il n'y
+  reçoit personne, il faut retirer horaires, retrait sur place et adresse de boutique.
+  Ne rien modifier avant sa réponse.
+- Marché de Noël de Maurepas (annonce en ligne jusqu'au 13/12, retrait automatique) :
+  en attente de Georges, le nom exact du producteur de miel (« Les Ruchers de
+  l'Espoir », non vérifié, non écrit) et un certificat bio pour le miel et les bonbons
+  au miel.
+- Référencement local autour de Rambouillet (demande de Georges du 11/12) : hors
+  forfait. À fournir au gestionnaire après le marché : cadrage à partir de l'existant
+  et estimation en heures. Ne rien réaliser sans devis signé.
 - Fiche Google (Business Profile) : Adam invite harbgeorges@yahoo.com comme
   propriétaire, puis transfère la propriété principale 7 jours après (Ned reste
   administrateur). Livraison des accès prévue au devis, hors registre. Fiche : CID
