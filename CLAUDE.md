@@ -113,15 +113,46 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   « Retrouvez-nous sur les marchés des Yvelines » sur `/savon-alep-yvelines`
   (Les Clayes-sous-Bois, Élancourt, Maurepas). L'adresse étant tranchée (voir Client),
   le geste peut aussi s'appuyer sur Rambouillet.
-- **SAV-2026-020, fiches en noindex par moments (diagnostic du 11/12, à corriger après
-  le marché)** : quand l'API WooCommerce (OVH) échoue ou tarde, `fetchWooProductBySlug`
-  (`lib/woocommerce.ts`) renvoie `null` comme pour un produit inexistant, et ce `null`
-  est mis en cache 5 min. La page affiche alors « introuvable » + `noindex`. Même
-  défaut sur les pages marques. Correction (maintenance, forfait) : ne pas mettre un
-  échec en cache, réessayer, ne pas servir de `noindex` sur une erreur d'API.
+- **SAV-2026-020, fiches « introuvables » + `noindex` quand l'API WooCommerce (OVH)
+  échoue.** Correctif minimal en production le 11/12 (commit 5a25bb0, accord d'Adam lu
+  à la source) : `fetchWooProductBySlug` ne met plus un échec en cache, réessaie une
+  fois, se rabat sur la liste des produits, et la fiche garde sa dernière bonne version
+  (`lib/woo-resilience.ts`, `tests/woo-product-fetch.test.ts`). Retour arrière :
+  déploiement `dpl_EkSbicmpCXcshueJkom8BGVUy74g` (commit 12685c5).
+  **Reste à faire après le marché (maintenance, forfait)** :
+  - Le build lui-même fait tomber l'API OVH (erreur 500 dès la 4e seconde : il
+    prégénère ~150 pages en parallèle). Constaté le 11/12 juste après le déploiement :
+    plan du site sans aucune fiche produit, 14 fiches et 3 pages marques figées en
+    « introuvable » + `noindex`, catégorie Accessoires vide. Tout se répare seul, mais
+    seulement à la première visite de chaque page après 5 min, et en deux cycles pour
+    une liste (`unstable_cache` sert d'abord l'ancienne valeur, donc la liste vide).
+  - Les listes ont toujours le défaut d'origine : `fetchWooProducts`,
+    `fetchWooProductsByCategory`, `getCategoryId` et `fetchWooBrands` (dont le repli
+    « 4 marques par défaut ») renvoient une liste vide en cas d'échec, gardée 5 min.
+  - Le défaut se déclenche aussi tout seul (journaux Vercel du 11/12, 2 h 39 et
+    3 h 08, sans build ni test) : plusieurs pages en fin de cache visitées dans les
+    mêmes secondes sont régénérées ensemble, ce qui fait une rafale d'appels sur OVH.
+    Les fiches ont tenu grâce au correctif, pas les listes. OVH répond aussi parfois
+    en 200 sans liste dans la réponse : à traiter comme un échec.
+  - Pistes : charger le catalogue (83 produits) une seule fois, le garder en cache et
+    en déduire fiches, catégories, marques et plan du site ; ne jamais remplacer une
+    bonne liste par une liste vide ; ne plus prégénérer fiches, marques et catégories
+    au build (`generateStaticParams` vide, génération à la première visite) ;
+    `ignoreCommand` dans `vercel.json` pour ne pas construire sur un commit de
+    documentation.
+  - Constat de l'agent SAV transmis le 11/12 (22 fiches en noindex, désindexation vue
+    dans la Search Console depuis le 26/11) : sa liste est dans `ned-gestion`, à
+    recouper quand le gestionnaire l'envoie. Sa demande d'un vrai 404 pour une adresse
+    inexistante rejoint le point « URL invalide » plus bas : changement visible
+    (indicateur de chargement), accord d'Adam nécessaire.
+  - **D'ici là, aucun push, sur aucune branche** : chaque push lance un build (preview
+    comprise, mêmes clés WooCommerce) qui recrée le problème en production. Après un
+    déploiement, visiter une fois chaque page, une requête à la fois, pour la
+    régénérer, puis la relire.
 - Contrôles sur le site réel : une requête à la fois. L'hébergement OVH ne supporte pas
   les rafales (8 requêtes en parallèle le 11/12 : erreur 500 de l'API et 41 pages en
-  `noindex` pendant le test).
+  `noindex` pendant le test). Pour compter les produits d'une page, compter les
+  adresses `/produit/<slug>` distinctes dans le HTML (pas les `href`).
 - Fiche Google (Business Profile) : Adam invite harbgeorges@yahoo.com comme
   propriétaire, puis transfère la propriété principale 7 jours après (Ned reste
   administrateur). Livraison des accès prévue au devis, hors registre. Fiche : CID
