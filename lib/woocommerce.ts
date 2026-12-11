@@ -1,6 +1,7 @@
 import WooCommerceRestApi from "@woocommerce/woocommerce-rest-api";
 import { WooProduct, WooCategory } from "@/lib/woocommerce-types";
 import { unstable_cache } from "next/cache";
+import { productBySlugOrFallback, withRetry } from "@/lib/woo-resilience";
 
 // Ensure we always use the www version to avoid Vercel 308 redirects that break the API client
 let wooUrl = process.env.NEXT_PUBLIC_WOOCOMMERCE_URL || "https://www.orient-relais.com";
@@ -157,30 +158,49 @@ export const fetchWooProducts = (page = 1, perPage = 100) => unstable_cache(
 )(page, perPage);
 
 /**
- * Fetch a single product by slug (cached 60s)
+ * Fetch a single product by slug (cached 5 min).
+ *
+ * Un échec de l'API n'est jamais mis en cache : la fonction mise en cache lève
+ * l'erreur (après un nouvel essai), et unstable_cache renvoie alors la dernière
+ * bonne valeur s'il en a une. Avant ce correctif, un échec renvoyait `null`,
+ * gardé 5 minutes : la fiche affichait « introuvable » en noindex alors que le
+ * produit existait (SAV-2026-020).
  */
-export const fetchWooProductBySlug = (slug: string) => unstable_cache(
+const cachedProductBySlug = (slug: string) => unstable_cache(
     async (s: string): Promise<WooProduct | null> => {
-        try {
-            const response = await client.get("products", {
+        const response = await withRetry(() =>
+            client.get("products", {
                 slug: s,
                 status: "publish",
-            });
+            }),
+        );
 
-            if (response.data.length > 0) {
-                return ensureSlug(response.data[0]);
-            }
-
-            // Slug not found — return null instead of loading all products
-            return null;
-        } catch (error) {
-            console.error(`Error fetching product with slug "${s}":`, error);
-            return null;
+        if (!Array.isArray(response.data)) {
+            throw new Error(`Réponse inattendue de WooCommerce pour le produit "${s}"`);
         }
+
+        // Slug inconnu de WooCommerce : réponse valide, mise en cache.
+        return response.data.length > 0 ? ensureSlug(response.data[0]) : null;
     },
     [`woo-product-by-slug-${slug}`],
     { revalidate: 300 }
 )(slug);
+
+/**
+ * Produit par slug : `null` s'il n'existe pas, WooUnavailableError si l'API est
+ * en panne et que le produit n'est pas non plus dans la liste en cache.
+ */
+export const fetchWooProductBySlug = (slug: string): Promise<WooProduct | null> =>
+    productBySlugOrFallback(
+        slug,
+        () =>
+            cachedProductBySlug(slug).catch((error) => {
+                console.error(`Error fetching product with slug "${slug}":`, error);
+                throw error;
+            }),
+        // Repli : la liste complète, déjà en cache pour le sitemap et la boutique.
+        () => fetchWooProducts(1, 100),
+    );
 
 /**
  * Fetch products by category slug (cached 60s)

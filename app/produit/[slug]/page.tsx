@@ -47,9 +47,26 @@ export async function generateStaticParams() {
 // the page itself dynamic still hits the hot path for valid slugs while
 // letting invalid slugs resolve to a real 404.
 
+/**
+ * Charge le produit de la page.
+ * - `null` : WooCommerce confirme qu'il n'existe pas, on répond 404.
+ * - erreur : l'API est en panne. En service, on laisse l'erreur remonter : Next
+ *   garde alors la dernière bonne version de la page au lieu de la remplacer
+ *   par « introuvable » en noindex. Pendant le build, on garde l'ancien
+ *   comportement pour qu'une panne passagère ne fasse pas échouer un déploiement.
+ */
+async function loadProduct(slug: string): Promise<WooProduct | null> {
+    try {
+        return await fetchWooProductBySlug(slug);
+    } catch (error) {
+        if (process.env.NEXT_PHASE === "phase-production-build") return null;
+        throw error;
+    }
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
     const slug = (await params).slug;
-    const product = await fetchWooProductBySlug(slug);
+    const product = await loadProduct(slug);
 
     if (!product) {
         // Triggers Next's 404 flow with a real HTTP 404 status so Google
@@ -85,7 +102,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
     const slug = (await params).slug;
-    const product = await fetchWooProductBySlug(slug);
+    const product = await loadProduct(slug);
 
     if (!product) {
         notFound();
