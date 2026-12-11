@@ -4,6 +4,10 @@
 - Orient Relais, boutique bio, 31 rue de la Louvière, 78120 Rambouillet (Yvelines), à
   ~250 m de la gare (GPS 48.6433, 1.8347). Avant novembre 2026 : 48 avenue de Touraine,
   78310 Maurepas. La page `/boutique-bio-maurepas` redirige (301) vers `/boutique-bio-rambouillet`.
+- Le 31 rue de la Louvière est le domicile de Georges. Il est publié comme boutique,
+  avec horaires et retrait sur place, à la demande du client (décision relayée par Adam
+  le 11/12/2026). Ne pas modifier l'adresse, les horaires ni les données structurées,
+  et ne pas rouvrir le sujet.
 - Interlocuteur : Georges Harb (gérant). On le tutoie.
 - Site : https://www.orient-relais.com
 
@@ -98,12 +102,6 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   la session gestionnaire, avant de pousser.
 
 ## Points ouverts
-- **Adresse de Rambouillet (alerte du 11/12/2026, décision d'Adam attendue)** : le site
-  présente le 31 rue de la Louvière comme une boutique ouverte lun.-ven. 9 h-18 h avec
-  Click & Collect (réponse d'Adam du 10/11 : « la boutique déménage »). Le 11/12, Adam
-  a parlé de « la zone où il habite ». Si c'est le domicile de Georges et qu'il n'y
-  reçoit personne, il faut retirer horaires, retrait sur place et adresse de boutique.
-  Ne rien modifier avant sa réponse.
 - Marché de Noël de Maurepas (annonce en ligne jusqu'au 13/12, retrait automatique) :
   en attente de Georges, le nom exact du producteur de miel (« Les Ruchers de
   l'Espoir », non vérifié, non écrit) et un certificat bio pour le miel et les bonbons
@@ -113,8 +111,8 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   et estimation en heures. Ne rien réaliser sans devis signé. Exception décidée par
   Adam le 11/12 : un petit geste offert (~1 h). Proposé au gestionnaire : section
   « Retrouvez-nous sur les marchés des Yvelines » sur `/savon-alep-yvelines`
-  (Les Clayes-sous-Bois, Élancourt, Maurepas). Ne rien ajouter qui renforce
-  « boutique ouverte au 31 rue de la Louvière » tant que l'adresse n'est pas tranchée.
+  (Les Clayes-sous-Bois, Élancourt, Maurepas). L'adresse étant tranchée (voir Client),
+  le geste peut aussi s'appuyer sur Rambouillet.
 - **SAV-2026-020, fiches en noindex par moments (diagnostic du 11/12, à corriger après
   le marché)** : quand l'API WooCommerce (OVH) échoue ou tarde, `fetchWooProductBySlug`
   (`lib/woocommerce.ts`) renvoie `null` comme pour un produit inexistant, et ce `null`
