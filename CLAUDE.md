@@ -59,7 +59,7 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
 | 21/07 – 20/08 | Tarifs livraison + badge Stripe (11/08) | Mots-clés newsletter (12/08), mots-clés Paris (13/08) |
 | 21/09 – 20/10 | Mots-clés Alep / Yvelines / cadeaux (28/09) | Commande sans compte (28/09, évolution) ; mots-clés huiles (05/10) ; section SEO page Yvelines (05/10, annoncée comme offerte) |
 | 21/10 – 20/11 | Nouvelle adresse de la boutique à Rambouillet sur tout le site (10/11) | Page locale Maurepas réécrite pour Rambouillet + redirection 301 (10/11, évolution) |
-| 21/11 – 20/12 | Annonce du marché de Noël de Maurepas, 11-13/12 : bandeau + bloc d'accueil (10/12), liste de produits ajoutée au bloc (11/12, même demande) | |
+| 21/11 – 20/12 | Annonce du marché de Noël de Maurepas, 11-13/12 : bandeau + bloc d'accueil (10/12), liste de produits ajoutée au bloc (11/12, même demande) | Geste commercial décidé par Adam le 11/12 : une petite amélioration de référencement local offerte (~1 h, à faire après le marché) |
 
 ## Stack
 - Next.js 15 (App Router, TypeScript, Tailwind) en front headless, sur Vercel.
@@ -110,7 +110,20 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   au miel.
 - Référencement local autour de Rambouillet (demande de Georges du 11/12) : hors
   forfait. À fournir au gestionnaire après le marché : cadrage à partir de l'existant
-  et estimation en heures. Ne rien réaliser sans devis signé.
+  et estimation en heures. Ne rien réaliser sans devis signé. Exception décidée par
+  Adam le 11/12 : un petit geste offert (~1 h). Proposé au gestionnaire : section
+  « Retrouvez-nous sur les marchés des Yvelines » sur `/savon-alep-yvelines`
+  (Les Clayes-sous-Bois, Élancourt, Maurepas). Ne rien ajouter qui renforce
+  « boutique ouverte au 31 rue de la Louvière » tant que l'adresse n'est pas tranchée.
+- **SAV-2026-020, fiches en noindex par moments (diagnostic du 11/12, à corriger après
+  le marché)** : quand l'API WooCommerce (OVH) échoue ou tarde, `fetchWooProductBySlug`
+  (`lib/woocommerce.ts`) renvoie `null` comme pour un produit inexistant, et ce `null`
+  est mis en cache 5 min. La page affiche alors « introuvable » + `noindex`. Même
+  défaut sur les pages marques. Correction (maintenance, forfait) : ne pas mettre un
+  échec en cache, réessayer, ne pas servir de `noindex` sur une erreur d'API.
+- Contrôles sur le site réel : une requête à la fois. L'hébergement OVH ne supporte pas
+  les rafales (8 requêtes en parallèle le 11/12 : erreur 500 de l'API et 41 pages en
+  `noindex` pendant le test).
 - Fiche Google (Business Profile) : Adam invite harbgeorges@yahoo.com comme
   propriétaire, puis transfère la propriété principale 7 jours après (Ned reste
   administrateur). Livraison des accès prévue au devis, hors registre. Fiche : CID
