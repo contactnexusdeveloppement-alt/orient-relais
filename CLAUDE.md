@@ -106,6 +106,23 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   en attente de Georges, le nom exact du producteur de miel (« Les Ruchers de
   l'Espoir », non vérifié, non écrit) et un certificat bio pour le miel et les bonbons
   au miel.
+- Demande de Georges du 18/12 (mail « pour noel ») : analyse envoyée au gestionnaire le
+  21/12, rien de codé. En attente de la décision d'Adam et des réponses de Georges.
+  - Livraison : passer Colissimo à 8,90 € et Mondial Relay à « à partir de 5,90 € »,
+    délais « Colissimo sous 48 h, Mondial Relay 3 à 5 jours ». Ce n'est pas un bug
+    (affiché = débité). À changer : `lib/shipping.ts`, phrase de `app/faq/page.tsx`,
+    `shippingDetails` de `app/produit/[slug]/page.tsx` (« 4.90 »), tests. Les délais
+    sont écrits à la main dans 8 fichiers et ne concordent pas entre eux. Peut être la
+    modification incluse de la période 21/12 – 20/01 (précédent du 11/08). Un barème au
+    poids serait une évolution (devis).
+  - À faire préciser par Georges : 5,90 € fixe ou barème ; port offert dès 39 € pour
+    les deux transporteurs (comme au paiement) ou pour Mondial Relay seul (comme
+    l'écrivent la FAQ et `/boutique`) ; seuil de 39 € conservé ou non.
+  - « Maurepas » : aucune adresse fausse sur le site ni dans le catalogue. Ce qu'il
+    voit vient de la fiche Google (adresse à changer par Adam, compte de Ned).
+  - Google Merchant Center : aucune trace (code, WordPress, boîte de Ned).
+  - Logo : pas de source vectorielle ; l'original fait 530 × 470 px
+    (`public/images/logo-new.png`). Exports JPG remis à Adam le 21/12.
 - Référencement local autour de Rambouillet (demande de Georges du 11/12) : hors
   forfait. À fournir au gestionnaire après le marché : cadrage à partir de l'existant
   et estimation en heures. Ne rien réaliser sans devis signé. Exception décidée par
