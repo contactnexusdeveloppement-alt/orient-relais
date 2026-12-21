@@ -8,7 +8,11 @@
   avec horaires et retrait sur place, à la demande du client (décision relayée par Adam
   le 11/12/2026). Ne pas modifier l'adresse, les horaires ni les données structurées,
   et ne pas rouvrir le sujet.
-- Interlocuteur : Georges Harb (gérant). On le tutoie.
+- Interlocuteur : Georges Harb (gérant). On le tutoie (demande d'Adam du 05/10/2026).
+- Mails au client : rédigés en brouillon par le gestionnaire Ned, jamais ici. Règle
+  d'Adam du 20/12/2026 (lue dans la session gestionnaire) : plus de prénom ni de numéro
+  personnel, le mail se termine par « Le service développement ». Le gestionnaire en a
+  déduit le vouvoiement ; le message d'Adam ne le dit pas : à lui faire confirmer.
 - Site : https://www.orient-relais.com
 
 ## Contrat (devis DEV-2026-003 signé le 13/05/2026, CGV incluses)
@@ -64,6 +68,7 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
 | 21/09 – 20/10 | Mots-clés Alep / Yvelines / cadeaux (28/09) | Commande sans compte (28/09, évolution) ; mots-clés huiles (05/10) ; section SEO page Yvelines (05/10, annoncée comme offerte) |
 | 21/10 – 20/11 | Nouvelle adresse de la boutique à Rambouillet sur tout le site (10/11) | Page locale Maurepas réécrite pour Rambouillet + redirection 301 (10/11, évolution) |
 | 21/11 – 20/12 | Annonce du marché de Noël de Maurepas, 11-13/12 : bandeau + bloc d'accueil (10/12), liste de produits ajoutée au bloc (11/12, même demande) | Geste commercial décidé par Adam le 11/12 : une petite amélioration de référencement local offerte (~1 h, à faire après le marché) |
+| 21/12 – 20/01 | Réservée aux tarifs de livraison (demande du 18/12), pas encore réalisée : voir Points ouverts | |
 
 ## Stack
 - Next.js 15 (App Router, TypeScript, Tailwind) en front headless, sur Vercel.
@@ -108,22 +113,27 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   l'Espoir », non vérifié, non écrit) et un certificat bio pour le miel et les bonbons
   au miel.
 - Demande de Georges du 18/12 (mail « pour noel ») : analyse envoyée au gestionnaire le
-  21/12, rien de codé. En attente de la décision d'Adam et des réponses de Georges.
-  - Livraison : passer Colissimo à 8,90 € et Mondial Relay à « à partir de 5,90 € »,
-    délais « Colissimo sous 48 h, Mondial Relay 3 à 5 jours ». Ce n'est pas un bug
-    (affiché = débité). À changer : `lib/shipping.ts`, phrase de `app/faq/page.tsx`,
-    `shippingDetails` de `app/produit/[slug]/page.tsx` (« 4.90 »), tests. Les délais
-    sont écrits à la main dans 8 fichiers et ne concordent pas entre eux. Peut être la
-    modification incluse de la période 21/12 – 20/01 (précédent du 11/08). Un barème au
-    poids serait une évolution (devis).
-  - À faire préciser par Georges : 5,90 € fixe ou barème ; port offert dès 39 € pour
-    les deux transporteurs (comme au paiement) ou pour Mondial Relay seul (comme
-    l'écrivent la FAQ et `/boutique`) ; seuil de 39 € conservé ou non.
+  21/12, **rien de codé**. Réponse du gestionnaire le 21/12 (règle d'Adam du 20/12 :
+  « ce qui est dans son abonnement, on le fait ; ce qui ne l'est pas, on ne le fait
+  pas ») :
+  - Tarifs de livraison = la modification incluse de la période 21/12 – 20/01, la seule
+    jusqu'au 20/01. Colissimo 8,90 € (« sous 48 h »), Mondial Relay 5,90 € fixe
+    (« 3 à 5 jours »). Barème au poids (« à partir de ») : hors forfait, refusé.
+  - **Ne rien coder avant le « feu vert » du gestionnaire** (réponse de Georges +
+    accord d'Adam, à lire à la source). Le brouillon de réponse à Georges attend le bon
+    pour envoi d'Adam. Question encore posée à Georges : port offert dès 39 € pour les
+    deux transporteurs (comme au paiement aujourd'hui) ou non.
+  - À changer le moment venu : `lib/shipping.ts`, phrase de `app/faq/page.tsx`,
+    `shippingDetails` de `app/produit/[slug]/page.tsx` (« 4.90 »), mention « avec
+    Mondial Relay » de `app/boutique/page.tsx`, tests. Les délais sont écrits à la main
+    dans 8 fichiers et ne concordent pas entre eux. Changement visible : rendu à faire
+    valider par Adam.
+  - Google Shopping (Merchant Center, aucune trace dans le code, WordPress ni la boîte
+    de Ned), signature Yahoo, Pages Jaunes : hors forfait ou à la charge du client.
   - « Maurepas » : aucune adresse fausse sur le site ni dans le catalogue. Ce qu'il
     voit vient de la fiche Google (adresse à changer par Adam, compte de Ned).
-  - Google Merchant Center : aucune trace (code, WordPress, boîte de Ned).
   - Logo : pas de source vectorielle ; l'original fait 530 × 470 px
-    (`public/images/logo-new.png`). Exports JPG remis à Adam le 21/12.
+    (`public/images/logo-new.png`). Le gestionnaire a joint ses propres JPG au mail.
 - Référencement local autour de Rambouillet (demande de Georges du 11/12) : hors
   forfait. À fournir au gestionnaire après le marché : cadrage à partir de l'existant
   et estimation en heures. Ne rien réaliser sans devis signé. Exception décidée par
@@ -167,14 +177,23 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
       faux serveur local (modification de `next.config.ts` à ne pas commiter), et
       `touch -d "20 minutes ago"` sur `.next/cache/fetch-cache` et `.next/server/app`
       pour simuler l'expiration des caches.
-  - **Mise en ligne du correctif complet** : un seul push, à une heure creuse, groupé
-    avec ce qui attend (tarifs de livraison si Adam les valide). Avant : relever sur
-    le site l'accueil (24 fiches et leur ordre), `/marques/najel` et le plan du site.
-    Après : vérifier que le build a réussi, visiter chaque page une requête à la
-    fois, comparer les comptes (boutique 83, accueil 24, catégories 12 / 15 / 19 / 22
-    / 5 / 5 / 5 / 1 / 1, 6 marques, plan du site 83 fiches + 6 marques).
-  - **Tant qu'il n'est pas en ligne : aucun push, sur aucune branche.** Chaque push
-    lance un build (preview comprise, mêmes clés WooCommerce) qui abîme la production.
+  - **Mise en ligne du correctif complet** (accord à lire à la source avant tout push),
+    à une heure creuse, en deux temps :
+    1. Pousser la branche `claude/wonderful-volta-opldz7` : Vercel construit une
+       preview avec le nouveau code (7 ou 8 appels à OVH, pas 227). Y vérifier ce
+       qui n'est pas mesurable en local : le build passe, les listes sont complètes,
+       une fiche jamais générée s'affiche à la première visite.
+    2. Avancer `master` sur le même commit. Avant : relever sur le site l'accueil
+       (24 fiches et leur ordre), `/marques/najel` et le plan du site. Après :
+       vérifier que le build a réussi, visiter chaque page une requête à la fois,
+       comparer les comptes (boutique 83, accueil 24, catégories 12 / 15 / 19 / 22 /
+       5 / 5 / 5 / 1 / 1, 6 marques, plan du site 83 fiches + 6 marques).
+    Ne pas l'attacher au changement de tarifs : une fois le correctif en ligne, un
+    build ne coûte presque plus rien à OVH, et deux déploiements séparés se
+    retirent séparément.
+  - **Aucun push sans accord, sur aucune branche.** Un push d'une branche qui ne porte
+    pas le correctif lance un build de l'ancien code (227 appels, preview comprise,
+    mêmes clés WooCommerce) qui abîme la production.
   - Constat de l'agent SAV transmis le 11/12 (22 fiches en noindex, désindexation vue
     dans la Search Console depuis le 26/11) : sa liste est dans `ned-gestion`, à
     recouper quand le gestionnaire l'envoie. Sa demande d'un vrai 404 pour une adresse
