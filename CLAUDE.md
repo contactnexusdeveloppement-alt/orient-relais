@@ -92,9 +92,10 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
 
 ## Commandes
 - `npm run dev`, `npm run lint`, `npm test`, `npm run build`.
-- Le build a besoin de `WC_CONSUMER_KEY` / `WC_CONSUMER_SECRET` (clés factices
-  suffisantes pour vérifier qu'il compile ; les appels WooCommerce échouent alors
-  proprement).
+- Le build a besoin de `WC_CONSUMER_KEY` / `WC_CONSUMER_SECRET` et de `JWT_SECRET`
+  (valeurs factices suffisantes pour vérifier qu'il compile). Avec des clés factices,
+  les listes sont vides et le build n'envoie que quelques appels au site réel. Sur
+  Vercel, le même échec fait échouer le build (voir SAV-2026-020).
 
 ## Mise en production
 - Adam valide le rendu (captures ou prévisualisation) avant tout changement visible sur
@@ -130,42 +131,55 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   « Retrouvez-nous sur les marchés des Yvelines » sur `/savon-alep-yvelines`
   (Les Clayes-sous-Bois, Élancourt, Maurepas). L'adresse étant tranchée (voir Client),
   le geste peut aussi s'appuyer sur Rambouillet.
-- **SAV-2026-020, fiches « introuvables » + `noindex` quand l'API WooCommerce (OVH)
-  échoue.** Correctif minimal en production le 11/12 (commit 5a25bb0, accord d'Adam lu
-  à la source) : `fetchWooProductBySlug` ne met plus un échec en cache, réessaie une
-  fois, se rabat sur la liste des produits, et la fiche garde sa dernière bonne version
-  (`lib/woo-resilience.ts`, `tests/woo-product-fetch.test.ts`). Retour arrière :
-  déploiement `dpl_EkSbicmpCXcshueJkom8BGVUy74g` (commit 12685c5).
-  **Reste à faire après le marché (maintenance, forfait)** :
-  - Le build lui-même fait tomber l'API OVH (erreur 500 dès la 4e seconde : il
-    prégénère ~150 pages en parallèle). Constaté le 11/12 juste après le déploiement :
-    plan du site sans aucune fiche produit, 14 fiches et 3 pages marques figées en
-    « introuvable » + `noindex`, catégorie Accessoires vide. Tout se répare seul, mais
-    seulement à la première visite de chaque page après 5 min, et en deux cycles pour
-    une liste (`unstable_cache` sert d'abord l'ancienne valeur, donc la liste vide).
-  - Les listes ont toujours le défaut d'origine : `fetchWooProducts`,
-    `fetchWooProductsByCategory`, `getCategoryId` et `fetchWooBrands` (dont le repli
-    « 4 marques par défaut ») renvoient une liste vide en cas d'échec, gardée 5 min.
-  - Le défaut se déclenche aussi tout seul (journaux Vercel du 11/12, 2 h 39 et
-    3 h 08, sans build ni test) : plusieurs pages en fin de cache visitées dans les
-    mêmes secondes sont régénérées ensemble, ce qui fait une rafale d'appels sur OVH.
-    Les fiches ont tenu grâce au correctif, pas les listes. OVH répond aussi parfois
-    en 200 sans liste dans la réponse : à traiter comme un échec.
-  - Pistes : charger le catalogue (83 produits) une seule fois, le garder en cache et
-    en déduire fiches, catégories, marques et plan du site ; ne jamais remplacer une
-    bonne liste par une liste vide ; ne plus prégénérer fiches, marques et catégories
-    au build (`generateStaticParams` vide, génération à la première visite) ;
-    `ignoreCommand` dans `vercel.json` pour ne pas construire sur un commit de
-    documentation.
+- **SAV-2026-020, pages « introuvables » ou vides + `noindex` quand l'API WooCommerce
+  (OVH) échoue.**
+  - En production depuis le 11/12 : correctif minimal, pour les fiches seulement
+    (commit 5a25bb0, accord d'Adam lu à la source). Retour arrière : déploiement
+    `dpl_EkSbicmpCXcshueJkom8BGVUy74g` (commit 12685c5).
+  - **Correctif complet prêt en local le 21/12 (commit 30d609b), ni poussé ni
+    déployé.** Maintenance incluse dans le forfait, sans changement visible. Accord à
+    obtenir avant de pousser (gestionnaire, Adam informé).
+    - Le catalogue est chargé une seule fois (`fetchWooProducts`, cache de 5 min).
+      Fiches, catégories, produits mis en avant, promotions et pages marques en sont
+      déduits (`lib/woo-catalogue.ts`). Catégories et marques : un appel chacune. Tout
+      le site ne fait plus que 3 appels différents à OVH, au lieu de 2 ou 3 par page.
+    - Une panne (erreur HTTP, réponse 200 qui n'est pas une liste, catalogue vide) lève
+      une erreur (`lib/woo-resilience.ts`) : rien n'est mis en cache, la dernière bonne
+      liste et la dernière bonne page restent servies. **Ne jamais remettre un
+      `return []` ou `return null` dans un `catch` de ces fonctions.**
+    - Fiches, marques et catégories ne sont plus générées pendant le build
+      (`generateStaticParams` renvoie `[]`) : elles le sont à la première visite.
+      Mesuré en local contre un faux WooCommerce : 7 appels et 46 pages par build,
+      contre 227 appels et 148 pages avant.
+    - Sur Vercel, un build échoue si WooCommerce ne répond pas (4 essais par appel) :
+      la production reste sur la version en ligne, il suffit de relancer le
+      déploiement. En local, le build compile avec des listes vides.
+    - `vercel.json` + `scripts/vercel-ignore.sh` : pas de build quand seuls des
+      fichiers `*.md` ont changé depuis le dernier déploiement réussi de la branche.
+      À vérifier au premier push de documentation (déploiement ignoré dans Vercel).
+    - Différence connue : l'accueil se rafraîchit toutes les 5 min au lieu de 2.
+    - Cas restant, voulu : cache de données vide ET OVH en panne au même moment. Une
+      page jamais générée répond alors 500 (erreur passagère, non mise en cache) au
+      lieu d'« introuvable » ; les pages déjà générées restent intactes.
+    - Essais de panne rejoués en local le 21/12 (erreur 500, réponse 200 sans liste,
+      liste vide, cache vide) : toutes les pages gardent leur contenu. Méthode :
+      `next build` puis `next start` avec `NEXT_PUBLIC_WOOCOMMERCE_URL` pointé vers un
+      faux serveur local (modification de `next.config.ts` à ne pas commiter), et
+      `touch -d "20 minutes ago"` sur `.next/cache/fetch-cache` et `.next/server/app`
+      pour simuler l'expiration des caches.
+  - **Mise en ligne du correctif complet** : un seul push, à une heure creuse, groupé
+    avec ce qui attend (tarifs de livraison si Adam les valide). Avant : relever sur
+    le site l'accueil (24 fiches et leur ordre), `/marques/najel` et le plan du site.
+    Après : vérifier que le build a réussi, visiter chaque page une requête à la
+    fois, comparer les comptes (boutique 83, accueil 24, catégories 12 / 15 / 19 / 22
+    / 5 / 5 / 5 / 1 / 1, 6 marques, plan du site 83 fiches + 6 marques).
+  - **Tant qu'il n'est pas en ligne : aucun push, sur aucune branche.** Chaque push
+    lance un build (preview comprise, mêmes clés WooCommerce) qui abîme la production.
   - Constat de l'agent SAV transmis le 11/12 (22 fiches en noindex, désindexation vue
     dans la Search Console depuis le 26/11) : sa liste est dans `ned-gestion`, à
     recouper quand le gestionnaire l'envoie. Sa demande d'un vrai 404 pour une adresse
     inexistante rejoint le point « URL invalide » plus bas : changement visible
     (indicateur de chargement), accord d'Adam nécessaire.
-  - **D'ici là, aucun push, sur aucune branche** : chaque push lance un build (preview
-    comprise, mêmes clés WooCommerce) qui recrée le problème en production. Après un
-    déploiement, visiter une fois chaque page, une requête à la fois, pour la
-    régénérer, puis la relire.
 - Contrôles sur le site réel : une requête à la fois. L'hébergement OVH ne supporte pas
   les rafales (8 requêtes en parallèle le 11/12 : erreur 500 de l'API et 41 pages en
   `noindex` pendant le test). Pour compter les produits d'une page, compter les
