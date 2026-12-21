@@ -1,7 +1,17 @@
 import WooCommerceRestApi from "@woocommerce/woocommerce-rest-api";
 import { WooProduct, WooCategory } from "@/lib/woocommerce-types";
 import { unstable_cache } from "next/cache";
-import { productBySlugOrFallback, withRetry } from "@/lib/woo-resilience";
+import {
+    WooUnavailableError,
+    createSingleFlight,
+    expectList,
+    fallbackOutsideProduction,
+    mustSurfaceOutage,
+    productFromCatalogueOrApi,
+    withRetry,
+    wooRetryOptions,
+} from "@/lib/woo-resilience";
+import { featuredProducts, productsInCategory, promoProducts } from "@/lib/woo-catalogue";
 
 // Ensure we always use the www version to avoid Vercel 308 redirects that break the API client
 let wooUrl = process.env.NEXT_PUBLIC_WOOCOMMERCE_URL || "https://www.orient-relais.com";
@@ -35,27 +45,32 @@ function setCache<T>(key: string, data: T): void {
     memoryCache.set(key, { data, expires: Date.now() + CACHE_TTL });
 }
 
-// ─── Category ID cache ────────────────────────────────────────────
-// WooCommerce category IDs don't change often, cache them aggressively.
-const categoryIdCache = new Map<string, number>();
+// Les appels simultanés de même nature partent une seule fois vers WooCommerce.
+const singleFlight = createSingleFlight();
 
-async function getCategoryId(slug: string): Promise<number | null> {
-    if (categoryIdCache.has(slug)) return categoryIdCache.get(slug)!;
+// Hors production (build local, `next dev`), après un échec on n'insiste pas
+// pendant une minute : un build lancé avec des clés factices ne doit pas
+// multiplier les appels vers le site réel.
+let pausedUntil = 0;
 
-    try {
-        const response = await client.get("products/categories", {
-            slug,
-            per_page: 10,
-        });
-        if (response.data.length > 0) {
-            const id = response.data[0].id;
-            categoryIdCache.set(slug, id);
-            return id;
-        }
-    } catch (error) {
-        console.error(`Error fetching category ID for "${slug}":`, error);
+/** Appel GET à l'API WooCommerce : le seul point de sortie vers l'hébergement. */
+export async function wooGet(endpoint: string, params?: Record<string, unknown>) {
+    if (Date.now() < pausedUntil) {
+        throw new WooUnavailableError("WooCommerce indisponible : appels suspendus hors production");
     }
-    return null;
+    try {
+        return await client.get(endpoint, params);
+    } catch (error) {
+        if (!mustSurfaceOutage()) pausedUntil = Date.now() + 60_000;
+        throw error;
+    }
+}
+
+function logAndRethrow(message: string) {
+    return (error: unknown): never => {
+        console.error(message, error);
+        throw error;
+    };
 }
 
 /**
@@ -115,200 +130,119 @@ function ensureSlug(product: WooProduct): WooProduct {
 }
 
 /**
- * Fetch all products from WooCommerce.
- * Cached with Next.js ISR (revalidates every 60 seconds).
+ * Le catalogue complet, chargé une seule fois et gardé 5 minutes.
+ *
+ * Tout le site en dépend : fiches, catégories, marques, accueil, plan du site
+ * (SAV-2026-020). Une panne lève une erreur, elle n'est donc jamais mise en
+ * cache : `unstable_cache` continue de servir le dernier bon catalogue.
  */
-export const fetchWooProducts = (page = 1, perPage = 100) => unstable_cache(
-    async (p: number, pp: number): Promise<WooProduct[]> => {
-        const cacheKey = `all-products-${p}-${pp}`;
-        const cached = getCached<WooProduct[]>(cacheKey);
-        if (cached) return cached;
+async function loadCatalogue(): Promise<WooProduct[]> {
+    const cached = getCached<WooProduct[]>("catalogue");
+    if (cached) return cached;
 
-        try {
-            const allProducts: WooProduct[] = [];
-            let currentPage = p;
-            let hasMore = true;
+    return singleFlight("catalogue", async () => {
+        const products: WooProduct[] = [];
+        let page = 1;
+        let totalPages = 1;
 
-            while (hasMore) {
-                const response = await client.get("products", {
-                    per_page: Math.min(pp, 100),
+        do {
+            const currentPage = page;
+            const response = await withRetry(async () => {
+                const result = await wooGet("products", {
+                    per_page: 100,
                     page: currentPage,
                     status: "publish",
                 });
+                return {
+                    list: expectList<WooProduct>(result.data, "liste des produits"),
+                    totalPages: parseInt(result.headers?.["x-wp-totalpages"] || "1", 10),
+                };
+            }, wooRetryOptions());
 
-                const products = (response.data as WooProduct[]).map(ensureSlug);
-                allProducts.push(...products);
+            products.push(...response.list.map(ensureSlug));
+            totalPages = response.totalPages;
+            page++;
+        } while (page <= totalPages && page <= 10);
 
-                const totalPages = parseInt(response.headers?.["x-wp-totalpages"] || "1", 10);
-                hasMore = currentPage < totalPages;
-                currentPage++;
-
-                if (currentPage > 10) break;
-            }
-
-            setCache(cacheKey, allProducts);
-            return allProducts;
-        } catch (error) {
-            console.error("Error fetching WooCommerce products:", error);
-            return [];
+        // Une boutique sans aucun produit publié n'existe pas : réponse tronquée.
+        if (products.length === 0) {
+            throw new WooUnavailableError("WooCommerce a renvoyé un catalogue vide");
         }
-    },
-    [`woo-all-products-${page}-${perPage}`],
-    { revalidate: 300 }
-)(page, perPage);
+
+        setCache("catalogue", products);
+        return products;
+    });
+}
+
+const cachedCatalogue = unstable_cache(loadCatalogue, ["woo-catalogue-v1"], { revalidate: 300 });
 
 /**
- * Fetch a single product by slug (cached 5 min).
- *
- * Un échec de l'API n'est jamais mis en cache : la fonction mise en cache lève
- * l'erreur (après un nouvel essai), et unstable_cache renvoie alors la dernière
- * bonne valeur s'il en a une. Avant ce correctif, un échec renvoyait `null`,
- * gardé 5 minutes : la fiche affichait « introuvable » en noindex alors que le
- * produit existait (SAV-2026-020).
+ * Tous les produits publiés, du plus récent au plus ancien.
+ * Lève WooUnavailableError si WooCommerce est en panne et qu'aucun catalogue
+ * n'est en cache : jamais de liste vide à la place.
+ */
+export const fetchWooProducts = (): Promise<WooProduct[]> =>
+    cachedCatalogue()
+        .catch(logAndRethrow("Error fetching WooCommerce products:"))
+        .catch(fallbackOutsideProduction<WooProduct[]>([]));
+
+/**
+ * Demande directe d'un produit par slug (5 min de cache), pour un produit absent
+ * du catalogue en cache. Une panne lève une erreur et n'est pas mise en cache ;
+ * un slug inconnu de WooCommerce est une réponse valide (`null`), mise en cache.
  */
 const cachedProductBySlug = (slug: string) => unstable_cache(
     async (s: string): Promise<WooProduct | null> => {
-        const response = await withRetry(() =>
-            client.get("products", {
+        const list = await withRetry(async () => {
+            const response = await wooGet("products", {
                 slug: s,
                 status: "publish",
-            }),
-        );
+            });
+            return expectList<WooProduct>(response.data, `produit "${s}"`);
+        }, wooRetryOptions());
 
-        if (!Array.isArray(response.data)) {
-            throw new Error(`Réponse inattendue de WooCommerce pour le produit "${s}"`);
-        }
-
-        // Slug inconnu de WooCommerce : réponse valide, mise en cache.
-        return response.data.length > 0 ? ensureSlug(response.data[0]) : null;
+        return list.length > 0 ? ensureSlug(list[0]) : null;
     },
     [`woo-product-by-slug-${slug}`],
     { revalidate: 300 }
 )(slug);
 
 /**
- * Produit par slug : `null` s'il n'existe pas, WooUnavailableError si l'API est
- * en panne et que le produit n'est pas non plus dans la liste en cache.
+ * Produit par slug : `null` s'il n'existe pas, WooUnavailableError si
+ * WooCommerce est en panne et que le produit n'est pas dans le catalogue en cache.
  */
 export const fetchWooProductBySlug = (slug: string): Promise<WooProduct | null> =>
-    productBySlugOrFallback(
+    productFromCatalogueOrApi(
         slug,
-        () =>
-            cachedProductBySlug(slug).catch((error) => {
-                console.error(`Error fetching product with slug "${slug}":`, error);
-                throw error;
-            }),
-        // Repli : la liste complète, déjà en cache pour le sitemap et la boutique.
-        () => fetchWooProducts(1, 100),
+        fetchWooProducts,
+        () => cachedProductBySlug(slug).catch(logAndRethrow(`Error fetching product with slug "${slug}":`)),
     );
 
 /**
- * Fetch products by category slug (cached 60s)
+ * Produits d'une catégorie, tirés du catalogue : aucun appel de plus.
  */
-export const fetchWooProductsByCategory = (categorySlug: string) => unstable_cache(
-    async (slug: string): Promise<WooProduct[]> => {
-        const cacheKey = `category-${slug}`;
-        const cached = getCached<WooProduct[]>(cacheKey);
-        if (cached) return cached;
-
-        try {
-            const removeAccents = (str: string) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-            const normalizedSlug = removeAccents(slug.toLowerCase());
-
-            // Handle aliases (old slugs → new WooCommerce slugs)
-            let searchSlug = normalizedSlug;
-            if (normalizedSlug === "savons") searchSlug = "savons-dalep";
-            if (normalizedSlug === "huiles") searchSlug = "huiles-essentielles";
-            if (normalizedSlug === "complements-alimentaires") searchSlug = "complements";
-            if (normalizedSlug === "soins") searchSlug = "soins-et-beaute";
-
-            // Get category ID (cached permanently in memory)
-            const categoryId = await getCategoryId(searchSlug);
-
-            if (categoryId) {
-                const response = await client.get("products", {
-                    category: categoryId.toString(),
-                    per_page: 100,
-                    status: "publish",
-                });
-                const products = (response.data as WooProduct[]).map(ensureSlug);
-                setCache(cacheKey, products);
-                return products;
-            }
-
-            // Fallback: fetch all products and filter client-side
-            const allProducts = await fetchWooProducts(1, 100);
-            const filtered = allProducts.filter(p =>
-                p.categories.some(c => {
-                    const catSlugNorm = removeAccents(c.slug || "");
-                    const catNameNorm = removeAccents(c.name.toLowerCase()).replace(/ /g, "-");
-                    return catSlugNorm === searchSlug || catNameNorm === searchSlug;
-                })
-            );
-            setCache(cacheKey, filtered);
-            return filtered;
-        } catch (error) {
-            console.error(`Error fetching products for category "${slug}":`, error);
-            return [];
-        }
-    },
-    [`woo-products-by-category-${categorySlug}`],
-    { revalidate: 300 }
-)(categorySlug);
+export async function fetchWooProductsByCategory(categorySlug: string): Promise<WooProduct[]> {
+    const [products, categories] = await Promise.all([
+        fetchWooProducts(),
+        // L'arborescence ne sert qu'à inclure les sous-catégories : on s'en passe si elle manque.
+        allCategories().catch(() => [] as WooCategory[]),
+    ]);
+    return productsInCategory(products, categorySlug, categories);
+}
 
 /**
- * Get featured products (cached 60s)
+ * Produits mis en avant sur l'accueil, tirés du catalogue.
  */
-export const getFeaturedWooProducts = unstable_cache(
-    async (): Promise<WooProduct[]> => {
-        try {
-            const response = await client.get("products", {
-                featured: true,
-                per_page: 20,
-                status: "publish",
-            });
-            const products = (response.data as WooProduct[]).map(ensureSlug);
-
-            if (products.length === 0) {
-                const fallback = await client.get("products", {
-                    per_page: 8,
-                    status: "publish",
-                    orderby: "date",
-                    order: "desc",
-                });
-                return (fallback.data as WooProduct[]).map(ensureSlug);
-            }
-
-            return products;
-        } catch (error) {
-            console.error("Error fetching featured products:", error);
-            return [];
-        }
-    },
-    ["woo-featured-products"],
-    { revalidate: 120 }
-);
+export async function getFeaturedWooProducts(): Promise<WooProduct[]> {
+    return featuredProducts(await fetchWooProducts());
+}
 
 /**
- * Get promotional products (cached 60s)
+ * Produits en promotion, tirés du catalogue.
  */
-export const getPromoWooProducts = unstable_cache(
-    async (): Promise<WooProduct[]> => {
-        try {
-            const response = await client.get("products", {
-                on_sale: true,
-                per_page: 20,
-                status: "publish",
-            });
-            return (response.data as WooProduct[]).map(ensureSlug);
-        } catch (error) {
-            console.error("Error fetching promo products:", error);
-            return [];
-        }
-    },
-    ["woo-promo-products"],
-    { revalidate: 120 }
-);
+export async function getPromoWooProducts(): Promise<WooProduct[]> {
+    return promoProducts(await fetchWooProducts());
+}
 
 /**
  * Search products by query string (not cached — live results)
@@ -329,50 +263,51 @@ export async function searchWooProducts(query: string): Promise<WooProduct[]> {
     }
 }
 /**
- * Fetch all WooCommerce categories with images (cached 60s)
+ * Toutes les catégories WooCommerce, chargées une seule fois et gardées 10 minutes.
+ * Une panne lève une erreur et n'est pas mise en cache.
  */
-export const fetchWooCategories = unstable_cache(
+const cachedAllCategories = unstable_cache(
     async (): Promise<WooCategory[]> => {
-        try {
-            const response = await client.get("products/categories", {
-                per_page: 100,
-                hide_empty: false,
-            });
-            const cats = (response.data as WooCategory[])
-                .filter((cat) => cat.slug !== "non-classe" && cat.slug !== "uncategorized")
-                .map((cat) => ({ ...cat, name: decodeHtmlEntities(cat.name) }));
-            return cats;
-        } catch (error) {
-            console.error("Error fetching WooCommerce categories:", error);
-            return [];
+        const list = await singleFlight("categories", () =>
+            withRetry(async () => {
+                const response = await wooGet("products/categories", {
+                    per_page: 100,
+                    hide_empty: false,
+                });
+                return expectList<WooCategory>(response.data, "catégories");
+            }, wooRetryOptions()),
+        );
+
+        // WooCommerce a toujours au moins la catégorie par défaut : liste vide = réponse tronquée.
+        if (list.length === 0) {
+            throw new WooUnavailableError("WooCommerce n'a renvoyé aucune catégorie");
         }
+
+        return list.map((cat) => ({ ...cat, name: decodeHtmlEntities(cat.name) }));
     },
-    ["woo-categories-v2"],
+    ["woo-categories-v3"],
     { revalidate: 600 }
 );
 
+const allCategories = (): Promise<WooCategory[]> =>
+    cachedAllCategories()
+        .catch(logAndRethrow("Error fetching WooCommerce categories:"))
+        .catch(fallbackOutsideProduction<WooCategory[]>([]));
+
 /**
- * Fetch a single WooCommerce category by slug (cached 60s)
+ * Catégories de la boutique (sans « Non classé »), avec leurs images.
  */
-export const fetchWooCategoryBySlug = (slug: string) => unstable_cache(
-    async (s: string): Promise<WooCategory | null> => {
-        try {
-            const response = await client.get("products/categories", {
-                slug: s,
-                per_page: 1,
-            });
-            if (response.data.length > 0) {
-                const cat = response.data[0] as WooCategory;
-                return { ...cat, name: decodeHtmlEntities(cat.name) };
-            }
-            return null;
-        } catch (error) {
-            console.error(`Error fetching category "${s}":`, error);
-            return null;
-        }
-    },
-    [`woo-category-by-slug-${slug}`],
-    { revalidate: 600 }
-)(slug);
+export async function fetchWooCategories(): Promise<WooCategory[]> {
+    return (await allCategories()).filter(
+        (cat) => cat.slug !== "non-classe" && cat.slug !== "uncategorized",
+    );
+}
+
+/**
+ * Une catégorie par slug, tirée de la liste en cache : `null` si elle n'existe pas.
+ */
+export async function fetchWooCategoryBySlug(slug: string): Promise<WooCategory | null> {
+    return (await allCategories()).find((cat) => cat.slug === slug) ?? null;
+}
 
 export default client;

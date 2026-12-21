@@ -20,7 +20,7 @@ const CATEGORIES = [
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [products, brands] = await Promise.all([
-        fetchWooProducts(1, 100),
+        fetchWooProducts(),
         fetchWooBrands(),
     ]);
 

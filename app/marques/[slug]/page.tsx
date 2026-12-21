@@ -29,9 +29,12 @@ const BRAND_STORIES: Record<string, { tagline: string; story: string }> = {
     },
 };
 
+// Aucune page de cette route n'est générée pendant le build : chacune l'est à
+// sa première visite, puis reste en cache (5 min, comme avant). Générer toutes
+// les pages d'un coup pendant le build faisait tomber l'API WooCommerce et
+// figeait des pages « introuvable » en noindex (SAV-2026-020).
 export async function generateStaticParams() {
-    const brands = await fetchWooBrands();
-    return brands.map((b) => ({ slug: b.slug }));
+    return [];
 }
 
 export async function generateMetadata({
@@ -77,7 +80,7 @@ export default async function BrandPage({
 
     // Pull all products and keep only those matching this brand (taxonomy or
     // "Marque" attribute)
-    const allProducts = await fetchWooProducts(1, 100);
+    const allProducts = await fetchWooProducts();
     const brandProducts = allProducts.filter((p) => {
         if (p.brands?.some((b) => b.slug === slug)) return true;
         const marqueAttr = p.attributes?.find(

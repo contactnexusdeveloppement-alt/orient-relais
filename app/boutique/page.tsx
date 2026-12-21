@@ -16,8 +16,7 @@ export const metadata = {
 };
 
 export default async function BoutiquePage() {
-    // Fetch all products (page 1, big limit or multiple calls if needed, assuming < 100 for mock)
-    const products = await fetchWooProducts(1, 100);
+    const products = await fetchWooProducts();
 
     const breadcrumbJsonLd = {
         "@context": "https://schema.org",

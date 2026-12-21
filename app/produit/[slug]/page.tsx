@@ -9,7 +9,7 @@ import { ProductCard } from "@/components/shop/ProductCard";
 import { ProductReviews } from "@/components/shop/ProductReviews";
 import { BenefitCard } from "@/components/shop/BenefitCard";
 import { parseBenefits } from "@/lib/benefits";
-import { fetchWooProductBySlug, fetchWooProducts, fetchWooProductsByCategory } from "@/lib/woocommerce";
+import { fetchWooProductBySlug, fetchWooProductsByCategory } from "@/lib/woocommerce";
 import type { Metadata } from "next";
 import { WooProduct } from "@/lib/woocommerce-types";
 import { sanitizeHtml } from "@/lib/sanitize";
@@ -34,9 +34,12 @@ function stripHtml(html: string) {
     return html.replace(/<[^>]*>/g, '');
 }
 
+// Aucune page de cette route n'est générée pendant le build : chacune l'est à
+// sa première visite, puis reste en cache (5 min, comme avant). Générer toutes
+// les pages d'un coup pendant le build faisait tomber l'API WooCommerce et
+// figeait des pages « introuvable » en noindex (SAV-2026-020).
 export async function generateStaticParams() {
-    const products = await fetchWooProducts(1, 100);
-    return products.map((p) => ({ slug: p.slug }));
+    return [];
 }
 
 // Note: we intentionally do NOT set `export const revalidate` at the route

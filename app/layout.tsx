@@ -72,17 +72,13 @@ export const metadata: Metadata = {
 };
 
 import { fetchWooCategories } from "@/lib/woocommerce";
-import { WooCategory } from "@/lib/woocommerce-types";
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode; }>) {
-  // Fetch categories for the header navigation
-  let categories: WooCategory[] = [];
-  try {
-    categories = await fetchWooCategories();
-    // console.log(`Layout fetched ${categories.length} categories`);
-  } catch (error) {
-    console.error("Failed to fetch categories in RootLayout:", error);
-  }
+  // Catégories du menu. Si WooCommerce est en panne et qu'aucune liste n'est en
+  // cache, l'erreur remonte : Next garde la dernière bonne version de la page au
+  // lieu de la régénérer sans menu, et un build Vercel échoue plutôt que de
+  // publier un site sans catégories (SAV-2026-020).
+  const categories = await fetchWooCategories();
 
   return (
     <html lang="fr" suppressHydrationWarning>

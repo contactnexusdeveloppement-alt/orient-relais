@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { fetchWooProductsByCategory, fetchWooCategoryBySlug, fetchWooCategories } from "@/lib/woocommerce";
+import { fetchWooProductsByCategory, fetchWooCategoryBySlug } from "@/lib/woocommerce";
+import type { WooCategory } from "@/lib/woocommerce-types";
 import { CategoryProductGrid } from "@/components/shop/CategoryProductGrid";
 import { CategoryHeroSplit } from "@/components/shop/CategoryHeroSplit";
 import type { Metadata } from "next";
@@ -17,13 +18,12 @@ function resolveSlug(slug: string): string {
     return SLUG_ALIASES[slug] || slug;
 }
 
+// Aucune page de cette route n'est générée pendant le build : chacune l'est à
+// sa première visite, puis reste en cache (5 min, comme avant). Générer toutes
+// les pages d'un coup pendant le build faisait tomber l'API WooCommerce et
+// figeait des pages « introuvable » en noindex (SAV-2026-020).
 export async function generateStaticParams() {
-    const categories = await fetchWooCategories();
-    const slugs = categories.map((c) => c.slug);
-    // Also include alias slugs so old URLs still work
-    const aliasKeys = Object.keys(SLUG_ALIASES);
-    const allSlugs = [...new Set([...slugs, ...aliasKeys])];
-    return allSlugs.map((slug) => ({ slug }));
+    return [];
 }
 
 // See app/produit/[slug]/page.tsx for why we do not export `revalidate` here:
@@ -56,20 +56,24 @@ const KNOWN_CATEGORIES: Record<string, { name: string; description: string }> = 
     "idees-cadeaux": { name: "Idées Cadeaux", description: "Trouvez le cadeau parfait parmi notre sélection de produits naturels." },
 };
 
-// ─── Fetch with retry (OVH shared hosting can be slow) ─
-async function fetchCategoryWithRetry(slug: string, retries = 2) {
-    for (let i = 0; i <= retries; i++) {
-        const result = await fetchWooCategoryBySlug(slug);
-        if (result) return result;
-        if (i < retries) await new Promise(r => setTimeout(r, 1000));
+// ─── Catégorie WooCommerce, avec repli en cas de panne ─
+// `null` : la catégorie n'existe pas, ou WooCommerce est en panne et nous avons
+// des textes de secours pour elle. Pour une catégorie sans textes de secours,
+// une panne remonte en erreur : ce n'est pas un vrai « introuvable », et Next
+// garde la dernière bonne version de la page.
+async function loadCategory(slug: string): Promise<WooCategory | null> {
+    try {
+        return await fetchWooCategoryBySlug(slug);
+    } catch (error) {
+        if (KNOWN_CATEGORIES[slug]) return null;
+        throw error;
     }
-    return null;
 }
 
 // ─── Metadata ─────────────────────────────────────────────────
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
     const slug = resolveSlug((await params).slug);
-    const wooCategory = await fetchWooCategoryBySlug(slug);
+    const wooCategory = await loadCategory(slug);
     const fallback = KNOWN_CATEGORIES[slug];
 
     if (!wooCategory && !fallback) {
@@ -103,8 +107,8 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
     const rawSlug = (await params).slug;
     const slug = resolveSlug(rawSlug);
 
-    // Fetch category info from WooCommerce with retry
-    const wooCategory = await fetchCategoryWithRetry(slug);
+    // Fetch category info from WooCommerce
+    const wooCategory = await loadCategory(slug);
 
     // If API fails but it's a known category, use fallback data instead of 404
     const knownFallback = KNOWN_CATEGORIES[slug];
