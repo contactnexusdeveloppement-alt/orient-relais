@@ -108,6 +108,12 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
 - Adam valide le rendu (captures ou prévisualisation) avant tout changement visible sur
   `master`. Son accord peut arriver par le gestionnaire Ned : le lire à la source, dans
   la session gestionnaire, avant de pousser.
+- Un push vers `master` demande l'accord d'Adam dans cette session : le mode
+  automatique refuse un accord seulement relayé (22/12). Lui poser la question ici,
+  avec la commande exacte.
+- Méthode en deux temps (22/12) : pousser la branche de travail, contrôler la preview
+  Vercel une requête à la fois, puis avancer `master` sur le même commit et refaire
+  le contrôle. Un build ne coûte plus que 7 ou 8 appels à OVH.
 
 ## Points ouverts
 - Marché de Noël de Maurepas (annonce en ligne jusqu'au 13/12, retrait automatique) :
@@ -144,89 +150,60 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   (Les Clayes-sous-Bois, Élancourt, Maurepas). L'adresse étant tranchée (voir Client),
   le geste peut aussi s'appuyer sur Rambouillet.
 - **SAV-2026-020, pages « introuvables » ou vides + `noindex` quand l'API WooCommerce
-  (OVH) échoue.**
-  - En production depuis le 11/12 : correctif minimal, pour les fiches seulement
-    (commit 5a25bb0, accord d'Adam lu à la source). Retour arrière : déploiement
-    `dpl_EkSbicmpCXcshueJkom8BGVUy74g` (commit 12685c5).
-  - **Correctif complet (commits 30d609b, 74538e6 et b510c40) : poussé le 22/12 sur
-    la branche `claude/wonderful-volta-opldz7` (preview Vercel), pas encore sur
-    `master`.** Maintenance incluse dans le forfait, sans changement visible.
-    Relecture indépendante du 22/12 : rien de bloquant, cinq points corrigés dans
-    b510c40.
+  (OVH) échoue : correctif complet en production depuis le 22/12/2026.**
+  - Déploiement `dpl_9ip6D845W8UvLcpfjwiNmnKt7BsN`, commit b510c40 (commits de code
+    30d609b, 74538e6, b510c40). Accord d'Adam donné dans cette session (« Mets en
+    production »). Retour arrière : repromouvoir `dpl_FDJPtVDdVAP8H83EVwkHtRxshAfS`
+    (commit 5a25bb0, correctif minimal du 11/12).
+  - Contrôle après mise en ligne, une requête à la fois : build réussi (46 pages,
+    aucune relance vers OVH), accueil 24 fiches dans le même ordre qu'avant, boutique
+    83, plan du site identique (117 adresses), les 98 pages produits, catégories et
+    marques en HTTP 200 sans `noindex`, catégories 12 / 15 / 19 / 22 / 5 / 5 / 5 / 1 /
+    1, marques Najel 68, Ayur-vana 11, Terra Etica 8, Miel Lacourcelle 4, Graine
+    Sauvage 3, Aosa Véritable 1, recherche et pages fixes correctes, aucun message
+    d'erreur dans les journaux Vercel. **Non vérifié : la tenue pendant une vraie
+    panne d'OVH** (testée seulement en local, contre un faux WooCommerce).
+  - Ce que fait le correctif :
     - Le catalogue est chargé une seule fois (`fetchWooProducts`, cache de 5 min).
       Fiches, catégories, produits mis en avant, promotions et pages marques en sont
-      déduits (`lib/woo-catalogue.ts`). Catégories et marques : un appel chacune. Tout
-      le site ne fait plus que 3 appels différents à OVH, au lieu de 2 ou 3 par page.
-    - Une panne (erreur HTTP, réponse 200 qui n'est pas une liste, catalogue vide) lève
-      une erreur (`lib/woo-resilience.ts`) : rien n'est mis en cache, la dernière bonne
-      liste et la dernière bonne page restent servies. **Ne jamais remettre un
-      `return []` ou `return null` dans un `catch` de ces fonctions.**
+      déduits (`lib/woo-catalogue.ts`). Catégories et marques : un appel chacune.
+    - Une panne (erreur HTTP, réponse 200 qui n'est pas une liste, liste vide là où
+      elle ne peut pas l'être) lève une erreur (`lib/woo-resilience.ts`) : rien n'est
+      mis en cache, la dernière bonne liste et la dernière bonne page restent
+      servies. **Ne jamais remettre un `return []` ou `return null` dans un `catch`
+      de ces fonctions.**
     - Fiches, marques et catégories ne sont plus générées pendant le build
-      (`generateStaticParams` renvoie `[]`) : elles le sont à la première visite.
-      Mesuré en local contre un faux WooCommerce : 7 appels et 46 pages par build,
-      contre 227 appels et 148 pages avant.
+      (`generateStaticParams` renvoie `[]`) : elles le sont à la première visite. Un
+      build envoie 7 ou 8 appels à OVH et construit 46 pages, contre 227 appels et
+      148 pages avant.
     - Un build échoue si WooCommerce ne répond pas (4 essais par appel) : la
       production reste sur la version en ligne, il suffit de relancer le
       déploiement. Seule exception, le build d'essai demandé par
-      `WOO_ALLOW_EMPTY_BUILD=1` (listes vides), ignoré sur Vercel. Le refus est le
-      comportement par défaut pour ne dépendre d'aucune variable de Vercel.
-    - `vercel.json` + `scripts/vercel-ignore.sh` : pas de build quand seuls des
-      fichiers `*.md` ont changé depuis le dernier déploiement réussi de la branche.
-      À vérifier au premier push de documentation (déploiement ignoré dans Vercel).
+      `WOO_ALLOW_EMPTY_BUILD=1` (listes vides), ignoré sur Vercel.
     - Pendant une panne, on n'insiste pas : dès qu'un appel a épuisé ses essais, les
       appels de même nature (catalogue, produit seul, catégories, marques) sont
-      refusés sans partir pendant 20 secondes (une minute pendant un build). Les
-      pages en ligne restent servies. Mesuré en local : 6 appels pendant une panne,
-      contre 22 sans cette pause.
+      refusés sans partir pendant 20 secondes (une minute pendant un build). Mesuré
+      en local : 6 appels pendant une panne, contre 22 sans cette pause.
     - Marques : une liste vide, ou un 404 qui ne vient pas de WordPress, est une panne
       dès que des produits portent une marque. Sinon le repli sur l'attribut
       « Marque » ne connaît que Najel et cinq pages marques deviennent introuvables.
-    - Différence connue : l'accueil se rafraîchit toutes les 5 min au lieu de 2.
-    - Limites connues, non corrigées : aucun délai d'expiration sur les appels à
-      WooCommerce (durée réelle des réponses d'OVH non mesurée) ; Next ne garde pas
-      en cache une réponse de plus de 2 Mo (le catalogue en est loin en local, à
-      surveiller dans les journaux Vercel : « items over 2MB can not be cached ») ;
-      le catalogue et les marques ont deux entrées de cache (pages et plan du site).
-    - Cas restant, voulu : cache de données vide ET OVH en panne au même moment. Une
-      page jamais générée répond alors 500 (erreur passagère, non mise en cache) au
-      lieu d'« introuvable » ; les pages déjà générées restent intactes.
-    - Essais de panne rejoués en local le 21/12 (erreur 500, réponse 200 sans liste,
-      liste vide, cache vide) : toutes les pages gardent leur contenu. Méthode :
-      `next build` puis `next start` avec `NEXT_PUBLIC_WOOCOMMERCE_URL` pointé vers un
-      faux serveur local (modification de `next.config.ts` à ne pas commiter), et
-      `touch -d "20 minutes ago"` sur `.next/cache/fetch-cache` et `.next/server/app`
-      pour simuler l'expiration des caches.
-  - **Mise en ligne du correctif complet**, en deux temps. Étape 1 faite le 22/12
-    (feu vert du gestionnaire) : preview `dpl_2uonPa2812U8im3gUL8oR5QBJhGV`, commit
-    b510c40, build réussi en 30 s (46 pages, aucune erreur). Contrôle une requête à
-    la fois : accueil 24, boutique 83, 6 marques (Najel 68, Ayur-vana 11, Terra
-    Etica 8, Miel Lacourcelle 4, Graine Sauvage 3, Aosa Véritable 1), catégories
-    12 / 15 / 19 / 22 / 5 / 5 / 5 / 1 / 1, cinq fiches jamais générées affichées à
-    la première visite, plan du site 117 adresses (83 fiches, 9 catégories, 6
-    marques). Accueil (mêmes 24 fiches, même ordre) et plan du site identiques à la
-    production. Première page générée à la demande : 5 s (le catalogue vient
-    d'OVH), les suivantes 0,3 s. **Étape 2 (`master`) : accord d'Adam lu dans la
-    session gestionnaire le 22/12 à 18 h 22 (« oui mets le correctif en ligne »),
-    mais le push de b510c40 vers `master` a été refusé par le mode automatique de
-    la session : il faut l'accord d'Adam dans cette session-ci. Commande prévue :
-    `git push origin b510c40:refs/heads/master` (avance rapide depuis 5a25bb0),
-    puis contrôle des 98 pages. La documentation suit dans un second push, sans
-    build.**
-    1. Pousser la branche `claude/wonderful-volta-opldz7` : Vercel construit une
-       preview avec le nouveau code (7 ou 8 appels à OVH, pas 227). Y vérifier ce
-       qui n'est pas mesurable en local : le build passe, les listes sont complètes,
-       une fiche jamais générée s'affiche à la première visite.
-    2. Avancer `master` sur le même commit. Avant : relever sur le site l'accueil
-       (24 fiches et leur ordre), `/marques/najel` et le plan du site. Après :
-       vérifier que le build a réussi, visiter chaque page une requête à la fois,
-       comparer les comptes (boutique 83, accueil 24, catégories 12 / 15 / 19 / 22 /
-       5 / 5 / 5 / 1 / 1, 6 marques, plan du site 83 fiches + 6 marques).
-    Ne pas l'attacher au changement de tarifs : une fois le correctif en ligne, un
-    build ne coûte presque plus rien à OVH, et deux déploiements séparés se
-    retirent séparément.
-  - **Aucun push sans accord, sur aucune branche.** Un push d'une branche qui ne porte
-    pas le correctif lance un build de l'ancien code (227 appels, preview comprise,
-    mêmes clés WooCommerce) qui abîme la production.
+    - `vercel.json` + `scripts/vercel-ignore.sh` : pas de build quand seuls des
+      fichiers `*.md` ont changé depuis le dernier déploiement réussi de la branche
+      (vérifié le 22/12 : Vercel annule le déploiement).
+  - Différence connue : l'accueil se rafraîchit toutes les 5 min au lieu de 2.
+  - Cas restant, voulu : cache de données vide ET OVH en panne au même moment. Une
+    page jamais générée répond alors 500 (erreur passagère, non mise en cache) au
+    lieu d'« introuvable » ; les pages déjà générées restent intactes.
+  - Limites connues, non corrigées : aucun délai d'expiration sur les appels à
+    WooCommerce (le catalogue met environ 5 s à venir d'OVH) ; Next ne garde pas en
+    cache une réponse de plus de 2 Mo (à surveiller dans les journaux Vercel :
+    « items over 2MB can not be cached ») ; le catalogue et les marques ont deux
+    entrées de cache (pages et plan du site).
+  - Rejouer une panne en local : `next build` puis `next start` avec
+    `NEXT_PUBLIC_WOOCOMMERCE_URL` pointé vers un faux serveur local (modification de
+    `next.config.ts` à ne pas commiter), et `touch -d "20 minutes ago"` sur
+    `.next/cache/fetch-cache` et `.next/server/app` pour simuler l'expiration des
+    caches.
   - Constat de l'agent SAV transmis le 11/12 (22 fiches en noindex, désindexation vue
     dans la Search Console depuis le 26/11) : sa liste est dans `ned-gestion`, à
     recouper quand le gestionnaire l'envoie. Sa demande d'un vrai 404 pour une adresse
@@ -293,8 +270,9 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   contenu SEO associé est sur devis.
 - Page 404 et annonces datées : la page 404 est fabriquée au déploiement et jamais
   régénérée. Après la fin d'une annonce, son bandeau reste dans le code brut de la
-  page (le navigateur le retire à l'affichage, vérifié le 22/12 sur `/livraison`) et
-  le bandeau permanent y manque, jusqu'au déploiement suivant. Mineur, non corrigé.
+  page (le navigateur le retire à l'affichage) et le bandeau permanent y manque,
+  jusqu'au déploiement suivant. Remis d'aplomb par le déploiement du 22/12 ; le
+  défaut reviendra à la fin de la prochaine annonce. Mineur, non corrigé.
 - URL invalide (/produit, /categorie, /marques) : HTTP 200 avec une page 404 et
   `noindex`, donc jamais indexée. Cause : le `app/loading.tsx` racine fait partir la
   page en flux avant le notFound(). `htmlLimitedBots` a été testé le 05/10 : sans
