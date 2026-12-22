@@ -155,9 +155,9 @@ describe("fetchWooProducts (catalogue)", () => {
         expect(catalogueCalls()).toBe(1);
     });
 
-    it("build local (clés factices) : listes vides pour que le build compile, sans insister auprès du site réel", async () => {
+    it("build d'essai (clés factices) : listes vides pour que le build compile, sans insister auprès du site réel", async () => {
         vi.stubEnv("NEXT_PHASE", "phase-production-build");
-        vi.stubEnv("VERCEL", "");
+        vi.stubEnv("WOO_ALLOW_EMPTY_BUILD", "1");
         mockWoo({});
         const { fetchWooProducts, fetchWooCategories, fetchWooProductsByCategory } = await loadModule();
         expect((await settle(fetchWooProducts())).value).toEqual([]);
@@ -168,9 +168,8 @@ describe("fetchWooProducts (catalogue)", () => {
         expect(get).toHaveBeenCalledTimes(1);
     });
 
-    it("build Vercel : l'erreur remonte pour faire échouer le déploiement", async () => {
+    it("build à mettre en ligne : l'erreur remonte pour faire échouer le déploiement", async () => {
         vi.stubEnv("NEXT_PHASE", "phase-production-build");
-        vi.stubEnv("VERCEL", "1");
         mockWoo({ products: fail() });
         const { fetchWooProducts } = await loadModule();
         const { value, error } = await settle(fetchWooProducts());

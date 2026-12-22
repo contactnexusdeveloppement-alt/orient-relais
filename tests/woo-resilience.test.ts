@@ -5,7 +5,8 @@ import {
     expectList,
     fallbackOutsideProduction,
     isNotFoundResponse,
-    isVercelBuild,
+    isDeployBuild,
+    isScratchBuild,
     mustSurfaceOutage,
     productFromCatalogueOrApi,
     withRetry,
@@ -99,26 +100,39 @@ describe("pannes pendant le rendu d'une page", () => {
         expect(wooRetryOptions()).toEqual({ retries: 1, delayMs: 300 });
     });
 
-    it("build Vercel : l'erreur remonte (le déploiement échoue)", () => {
+    it("build sans autre indication : l'erreur remonte (le build échoue), avec plusieurs essais", () => {
         vi.stubEnv("NEXT_PHASE", "phase-production-build");
-        vi.stubEnv("VERCEL", "1");
-        expect(isVercelBuild()).toBe(true);
+        expect(isDeployBuild()).toBe(true);
         expect(() => fallbackOutsideProduction([])(failure)).toThrow(failure);
         expect(wooRetryOptions()).toEqual({ retries: 3, delayMs: 2000 });
     });
 
-    it("build local : valeur de repli, un seul essai par appel", () => {
+    it("build d'essai demandé (WOO_ALLOW_EMPTY_BUILD=1) : valeur de repli, un seul essai par appel", () => {
         vi.stubEnv("NEXT_PHASE", "phase-production-build");
-        vi.stubEnv("VERCEL", "");
-        expect(isVercelBuild()).toBe(false);
+        vi.stubEnv("WOO_ALLOW_EMPTY_BUILD", "1");
+        expect(isScratchBuild()).toBe(true);
+        expect(isDeployBuild()).toBe(false);
         expect(fallbackOutsideProduction(["repli"])(failure)).toEqual(["repli"]);
         expect(wooRetryOptions().retries).toBe(0);
     });
 
-    it("VERCEL=1 hors build (en service sur Vercel) : l'erreur remonte", () => {
-        vi.stubEnv("VERCEL", "1");
-        expect(isVercelBuild()).toBe(false);
+    it.each(["VERCEL", "VERCEL_ENV", "VERCEL_URL", "NOW_BUILDER"])(
+        "sur Vercel (%s), WOO_ALLOW_EMPTY_BUILD est ignoré : le déploiement échoue",
+        (name) => {
+            vi.stubEnv("NEXT_PHASE", "phase-production-build");
+            vi.stubEnv("WOO_ALLOW_EMPTY_BUILD", "1");
+            vi.stubEnv(name, "1");
+            expect(isScratchBuild()).toBe(false);
+            expect(() => fallbackOutsideProduction([])(failure)).toThrow(failure);
+            expect(wooRetryOptions()).toEqual({ retries: 3, delayMs: 2000 });
+        },
+    );
+
+    it("WOO_ALLOW_EMPTY_BUILD=1 hors build (en service) : sans effet, l'erreur remonte", () => {
+        vi.stubEnv("WOO_ALLOW_EMPTY_BUILD", "1");
+        expect(isScratchBuild()).toBe(false);
         expect(() => fallbackOutsideProduction([])(failure)).toThrow(failure);
+        expect(wooRetryOptions()).toEqual({ retries: 1, delayMs: 300 });
     });
 
     it("next dev : valeur de repli, pour travailler sans clés WooCommerce", () => {

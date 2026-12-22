@@ -53,18 +53,12 @@ export async function generateStaticParams() {
 /**
  * Charge le produit de la page.
  * - `null` : WooCommerce confirme qu'il n'existe pas, on répond 404.
- * - erreur : l'API est en panne. En service, on laisse l'erreur remonter : Next
- *   garde alors la dernière bonne version de la page au lieu de la remplacer
- *   par « introuvable » en noindex. Pendant le build, on garde l'ancien
- *   comportement pour qu'une panne passagère ne fasse pas échouer un déploiement.
+ * - erreur : l'API est en panne. On laisse l'erreur remonter : Next garde alors
+ *   la dernière bonne version de la page au lieu de la remplacer par
+ *   « introuvable » en noindex (SAV-2026-020).
  */
-async function loadProduct(slug: string): Promise<WooProduct | null> {
-    try {
-        return await fetchWooProductBySlug(slug);
-    } catch (error) {
-        if (process.env.NEXT_PHASE === "phase-production-build") return null;
-        throw error;
-    }
+function loadProduct(slug: string): Promise<WooProduct | null> {
+    return fetchWooProductBySlug(slug);
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {

@@ -21,19 +21,36 @@ export function isProductionBuild(): boolean {
     return process.env.NEXT_PHASE === "phase-production-build";
 }
 
-/** Vrai pendant un build lancé par Vercel (production ou preview). */
-export function isVercelBuild(): boolean {
-    return isProductionBuild() && process.env.VERCEL === "1";
+/** Sur Vercel (build ou service). Plusieurs indices : on ne dépend pas d'une seule variable. */
+function isOnVercel(): boolean {
+    return Boolean(
+        process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL || process.env.NOW_BUILDER,
+    );
+}
+
+/**
+ * Build d'essai sur un poste de travail (clés factices, pas de WooCommerce) :
+ * il faut le demander avec `WOO_ALLOW_EMPTY_BUILD=1`. Sans cette variable, tout
+ * build échoue si WooCommerce ne répond pas. Elle est ignorée sur Vercel : un
+ * déploiement ne publie jamais une boutique vide.
+ */
+export function isScratchBuild(): boolean {
+    return isProductionBuild() && process.env.WOO_ALLOW_EMPTY_BUILD === "1" && !isOnVercel();
+}
+
+/** Build destiné à être mis en ligne : tout build qui n'est pas un build d'essai. */
+export function isDeployBuild(): boolean {
+    return isProductionBuild() && !isScratchBuild();
 }
 
 /**
  * Nombre d'essais par appel.
- * - build Vercel : on patiente, un appel en échec fait échouer le déploiement ;
- * - build local et `next dev` : un seul essai, l'échec donne une liste vide ;
+ * - build à mettre en ligne : on patiente, un appel en échec fait échouer le build ;
+ * - build d'essai et `next dev` : un seul essai, l'échec donne une liste vide ;
  * - en production : un nouvel essai rapide.
  */
 export function wooRetryOptions(): { retries: number; delayMs: number } {
-    if (isVercelBuild()) return { retries: 3, delayMs: 2000 };
+    if (isDeployBuild()) return { retries: 3, delayMs: 2000 };
     if (!mustSurfaceOutage()) return { retries: 0, delayMs: 0 };
     return { retries: 1, delayMs: 300 };
 }
@@ -89,23 +106,33 @@ export function createSingleFlight() {
 }
 
 /**
- * Une panne de WooCommerce doit-elle remonter en erreur ?
- * - en production : oui, Next garde alors la dernière bonne version de la page ;
- * - build Vercel : oui, le déploiement échoue et la production reste sur la
- *   version en ligne au lieu de publier une boutique vide ;
- * - build ailleurs et `next dev` : non, pour pouvoir compiler et travailler avec
- *   des clés factices (les listes sont alors vides).
+ * Une panne de WooCommerce doit-elle remonter en erreur ? Oui, sauf demande contraire.
+ * - en production : Next garde alors la dernière bonne version de la page ;
+ * - pendant un build : il échoue, et la production reste sur la version en ligne
+ *   au lieu de publier une boutique vide ;
+ * - exceptions : `next dev` et le build d'essai (`WOO_ALLOW_EMPTY_BUILD=1`), pour
+ *   compiler et travailler avec des clés factices (les listes sont alors vides).
  */
 export function mustSurfaceOutage(): boolean {
     if (process.env.NODE_ENV === "development") return false;
-    if (isProductionBuild()) return isVercelBuild();
-    return true;
+    return !isScratchBuild();
 }
+
+let scratchBuildHintShown = false;
 
 /** Pour un `.catch()` : relance l'erreur là où une panne doit remonter, sinon renvoie la valeur de repli. */
 export function fallbackOutsideProduction<T>(fallback: T): (error: unknown) => T {
     return (error) => {
-        if (mustSurfaceOutage()) throw error;
+        if (mustSurfaceOutage()) {
+            if (isProductionBuild() && !isOnVercel() && !scratchBuildHintShown) {
+                scratchBuildHintShown = true;
+                console.error(
+                    "[woocommerce] WooCommerce ne répond pas : le build s'arrête. " +
+                        "Pour un build d'essai sans WooCommerce (listes vides) : WOO_ALLOW_EMPTY_BUILD=1 npm run build",
+                );
+            }
+            throw error;
+        }
         return fallback;
     };
 }
