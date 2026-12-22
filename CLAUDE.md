@@ -8,11 +8,12 @@
   avec horaires et retrait sur place, à la demande du client (décision relayée par Adam
   le 11/12/2026). Ne pas modifier l'adresse, les horaires ni les données structurées,
   et ne pas rouvrir le sujet.
-- Interlocuteur : Georges Harb (gérant). On le tutoie (demande d'Adam du 05/10/2026).
+- Interlocuteur : Georges Harb (gérant). Adam avait demandé de le tutoyer (05/10/2026).
 - Mails au client : rédigés en brouillon par le gestionnaire Ned, jamais ici. Règle
   d'Adam du 20/12/2026 (lue dans la session gestionnaire) : plus de prénom ni de numéro
-  personnel, le mail se termine par « Le service développement ». Le gestionnaire en a
-  déduit le vouvoiement ; le message d'Adam ne le dit pas : à lui faire confirmer.
+  personnel, le mail se termine par « Le service développement ». Le mail du 22/12 à
+  Georges est parti en « vous », sur ordre d'Adam (« Envoie le mail ») : les mails
+  suivants gardent le « vous », sauf consigne contraire d'Adam.
 - Site : https://www.orient-relais.com
 
 ## Contrat (devis DEV-2026-003 signé le 13/05/2026, CGV incluses)
@@ -121,9 +122,9 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
     jusqu'au 20/01. Colissimo 8,90 € (« sous 48 h »), Mondial Relay 5,90 € fixe
     (« 3 à 5 jours »). Barème au poids (« à partir de ») : hors forfait, refusé.
   - **Ne rien coder avant le « feu vert » du gestionnaire** (réponse de Georges +
-    accord d'Adam, à lire à la source). Le brouillon de réponse à Georges attend le bon
-    pour envoi d'Adam. Question encore posée à Georges : port offert dès 39 € pour les
-    deux transporteurs (comme au paiement aujourd'hui) ou non.
+    accord d'Adam, à lire à la source). Réponse envoyée à Georges le 22/12. Question
+    qui lui est posée : port offert dès 39 € pour les deux transporteurs (comme au
+    paiement aujourd'hui) ou non.
   - À changer le moment venu : `lib/shipping.ts`, phrase de `app/faq/page.tsx`,
     `shippingDetails` de `app/produit/[slug]/page.tsx` (« 4.90 »), mention « avec
     Mondial Relay » de `app/boutique/page.tsx`, tests. Les délais sont écrits à la main
@@ -180,8 +181,9 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
       faux serveur local (modification de `next.config.ts` à ne pas commiter), et
       `touch -d "20 minutes ago"` sur `.next/cache/fetch-cache` et `.next/server/app`
       pour simuler l'expiration des caches.
-  - **Mise en ligne du correctif complet** (accord à lire à la source avant tout push),
-    à une heure creuse, en deux temps :
+  - **Mise en ligne du correctif complet**, en deux temps. Étape 1 : feu vert du
+    gestionnaire le 22/12, une fois la relecture indépendante revenue sans point
+    bloquant. Étape 2 : accord d'Adam à lire dans la session gestionnaire.
     1. Pousser la branche `claude/wonderful-volta-opldz7` : Vercel construit une
        preview avec le nouveau code (7 ou 8 appels à OVH, pas 227). Y vérifier ce
        qui n'est pas mesurable en local : le build passe, les listes sont complètes,
@@ -250,8 +252,17 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   chargement). Impact faible, laissé tel quel.
 
 ## À proposer sur devis (rien n'est engagé)
-- Mise en conformité des ~60 fiches produits (allégations santé, textes erronés).
-- Visibilité locale à Rambouillet : fiche Google, publications, réponses aux avis.
+Adam veut proposer un devis à Georges pour ce qui sort du forfait (22/12). Temps
+estimés envoyés au gestionnaire le 22/12 ; le prix se décide chez lui.
+- Tarif Mondial Relay selon le poids : 6 h (5 à 7), + 2 h si nous saisissons les
+  poids. 43 fiches sur 83 ont un poids, dans des unités incohérentes.
+- Google Shopping (flux produits + Merchant Center) : 6 à 8 h. Aucun code-barres au
+  catalogue ; les fiches à allégations santé seront refusées par Google.
+- Mise en conformité des ~60 fiches produits (allégations santé, textes erronés) :
+  15 à 20 h.
+- Référencement local autour de Rambouillet : 8 à 10 h (étude, deux pages locales,
+  liens internes et données structurées). Option : 2 h d'accompagnement sur la fiche
+  Google.
 - Formule de forfait supérieure (plusieurs modifications par mois).
 - Catégorie « Huiles végétales » avec contenu SEO ; articles de blog.
 
