@@ -97,10 +97,11 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
 
 ## Commandes
 - `npm run dev`, `npm run lint`, `npm test`, `npm run build`.
-- Le build a besoin de `WC_CONSUMER_KEY` / `WC_CONSUMER_SECRET` et de `JWT_SECRET`
-  (valeurs factices suffisantes pour vérifier qu'il compile). Avec des clés factices,
-  les listes sont vides et le build n'envoie que quelques appels au site réel. Sur
-  Vercel, le même échec fait échouer le build (voir SAV-2026-020).
+- Le build a besoin de `WC_CONSUMER_KEY` / `WC_CONSUMER_SECRET` et de `JWT_SECRET`.
+  Par défaut, il échoue si WooCommerce ne répond pas (voir SAV-2026-020). Pour
+  vérifier qu'il compile avec des valeurs factices :
+  `WOO_ALLOW_EMPTY_BUILD=1 npm run build` (listes vides, quelques appels seulement
+  au site réel). Cette variable est ignorée sur Vercel : ne pas l'y ajouter.
 
 ## Mise en production
 - Adam valide le rendu (captures ou prévisualisation) avant tout changement visible sur
@@ -131,7 +132,7 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   - Google Shopping (Merchant Center, aucune trace dans le code, WordPress ni la boîte
     de Ned), signature Yahoo, Pages Jaunes : hors forfait ou à la charge du client.
   - « Maurepas » : aucune adresse fausse sur le site ni dans le catalogue. Ce qu'il
-    voit vient de la fiche Google (adresse à changer par Adam, compte de Ned).
+    voit vient de la fiche Google, qu'il modifie lui-même (voir plus bas).
   - Logo : pas de source vectorielle ; l'original fait 530 × 470 px
     (`public/images/logo-new.png`). Le gestionnaire a joint ses propres JPG au mail.
 - Référencement local autour de Rambouillet (demande de Georges du 11/12) : hors
@@ -146,9 +147,9 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   - En production depuis le 11/12 : correctif minimal, pour les fiches seulement
     (commit 5a25bb0, accord d'Adam lu à la source). Retour arrière : déploiement
     `dpl_EkSbicmpCXcshueJkom8BGVUy74g` (commit 12685c5).
-  - **Correctif complet prêt en local le 21/12 (commit 30d609b), ni poussé ni
-    déployé.** Maintenance incluse dans le forfait, sans changement visible. Accord à
-    obtenir avant de pousser (gestionnaire, Adam informé).
+  - **Correctif complet prêt en local (commits 30d609b du 21/12 et 74538e6 du 22/12),
+    ni poussé ni déployé.** Maintenance incluse dans le forfait, sans changement
+    visible. Accord à obtenir avant de pousser (gestionnaire, Adam informé).
     - Le catalogue est chargé une seule fois (`fetchWooProducts`, cache de 5 min).
       Fiches, catégories, produits mis en avant, promotions et pages marques en sont
       déduits (`lib/woo-catalogue.ts`). Catégories et marques : un appel chacune. Tout
@@ -161,9 +162,11 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
       (`generateStaticParams` renvoie `[]`) : elles le sont à la première visite.
       Mesuré en local contre un faux WooCommerce : 7 appels et 46 pages par build,
       contre 227 appels et 148 pages avant.
-    - Sur Vercel, un build échoue si WooCommerce ne répond pas (4 essais par appel) :
-      la production reste sur la version en ligne, il suffit de relancer le
-      déploiement. En local, le build compile avec des listes vides.
+    - Un build échoue si WooCommerce ne répond pas (4 essais par appel) : la
+      production reste sur la version en ligne, il suffit de relancer le
+      déploiement. Seule exception, le build d'essai demandé par
+      `WOO_ALLOW_EMPTY_BUILD=1` (listes vides), ignoré sur Vercel. Le refus est le
+      comportement par défaut pour ne dépendre d'aucune variable de Vercel.
     - `vercel.json` + `scripts/vercel-ignore.sh` : pas de build quand seuls des
       fichiers `*.md` ont changé depuis le dernier déploiement réussi de la branche.
       À vérifier au premier push de documentation (déploiement ignoré dans Vercel).
@@ -203,15 +206,26 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   les rafales (8 requêtes en parallèle le 11/12 : erreur 500 de l'API et 41 pages en
   `noindex` pendant le test). Pour compter les produits d'une page, compter les
   adresses `/produit/<slug>` distinctes dans le HTML (pas les `href`).
-- Fiche Google (Business Profile) : Adam invite harbgeorges@yahoo.com comme
-  propriétaire, puis transfère la propriété principale 7 jours après (Ned reste
-  administrateur). Livraison des accès prévue au devis, hors registre. Fiche : CID
-  11005396459811211730. Brouillon de mail à Georges prêt dans Gmail.
+- Fiche Google (Business Profile, CID 11005396459811211730). **Décision d'Adam du
+  22/12 (lue dans la session gestionnaire) : Ned ne gère pas la fiche, Georges s'en
+  occupe lui-même**, changement d'adresse compris.
+  - Georges est propriétaire de la fiche depuis le 05/10/2026 : notification Google
+    « Georges Harb est désormais propriétaire du compte Orient Relais » dans la boîte
+    de Ned (invitation annoncée sur harbgeorges@yahoo.com ; le compte Google
+    réellement utilisé n'apparaît pas dans la notification).
+  - Propriétaire principal : très probablement encore le compte de Ned (aucune trace
+    d'un transfert, Ned reçoit toujours les messages de la fiche). Le transfert
+    prévu au devis reste à faire par Adam : Paramètres de la fiche > Utilisateurs et
+    accès. Non vérifiable d'ici.
+  - 20/12 : Google a refusé une mise à jour des catégories d'activité (mail « Une
+    modification d'information récente a été refusée » dans la boîte de Ned). Auteur
+    inconnu, pas cette session.
 - En attente de Georges : certificats bio (pour remettre la mention bio sur les
   produits certifiés), livraison Belgique / Luxembourg sur demande (mention retirée),
   cadeau de 5 € dès 39 €
   (bandeau permanent `cadeau-5-39`).
-- Déménagement à Rambouillet (10/11), hors site, à faire par Adam / Georges :
+- Déménagement à Rambouillet (10/11), hors site, à faire par Georges (fiche Google,
+  décision d'Adam du 22/12) ou par Adam / Georges (le reste) :
   adresse de la fiche Google (Google peut redemander une validation), adresse de la
   boutique dans WooCommerce (Réglages > Général, utilisée dans les emails de commande),
   adresse d'expédition des comptes Colissimo / Mondial Relay, et nouveau SIRET si
