@@ -205,8 +205,13 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
     la première visite, plan du site 117 adresses (83 fiches, 9 catégories, 6
     marques). Accueil (mêmes 24 fiches, même ordre) et plan du site identiques à la
     production. Première page générée à la demande : 5 s (le catalogue vient
-    d'OVH), les suivantes 0,3 s. **Étape 2 (`master`) : accord d'Adam à lire dans la
-    session gestionnaire.**
+    d'OVH), les suivantes 0,3 s. **Étape 2 (`master`) : accord d'Adam lu dans la
+    session gestionnaire le 22/12 à 18 h 22 (« oui mets le correctif en ligne »),
+    mais le push de b510c40 vers `master` a été refusé par le mode automatique de
+    la session : il faut l'accord d'Adam dans cette session-ci. Commande prévue :
+    `git push origin b510c40:refs/heads/master` (avance rapide depuis 5a25bb0),
+    puis contrôle des 98 pages. La documentation suit dans un second push, sans
+    build.**
     1. Pousser la branche `claude/wonderful-volta-opldz7` : Vercel construit une
        preview avec le nouveau code (7 ou 8 appels à OVH, pas 227). Y vérifier ce
        qui n'est pas mesurable en local : le build passe, les listes sont complètes,
@@ -286,6 +291,10 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   une commande test.
 - Catégorie « Huiles végétales » : à créer dans WooCommerce par le client ; le
   contenu SEO associé est sur devis.
+- Page 404 et annonces datées : la page 404 est fabriquée au déploiement et jamais
+  régénérée. Après la fin d'une annonce, son bandeau reste dans le code brut de la
+  page (le navigateur le retire à l'affichage, vérifié le 22/12 sur `/livraison`) et
+  le bandeau permanent y manque, jusqu'au déploiement suivant. Mineur, non corrigé.
 - URL invalide (/produit, /categorie, /marques) : HTTP 200 avec une page 404 et
   `noindex`, donc jamais indexée. Cause : le `app/loading.tsx` racine fait partir la
   page en flux avant le notFound(). `htmlLimitedBots` a été testé le 05/10 : sans
