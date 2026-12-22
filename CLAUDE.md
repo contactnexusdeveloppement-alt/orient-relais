@@ -227,6 +227,22 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
     recouper quand le gestionnaire l'envoie. Sa demande d'un vrai 404 pour une adresse
     inexistante rejoint le point « URL invalide » plus bas : changement visible
     (indicateur de chargement), accord d'Adam nécessaire.
+- **Tâches de fond de WordPress à l'arrêt (relevé par Adam le 22/12 dans WooCommerce :
+  « 2040 actions passées en retard », 11 mises à jour en attente dont WooCommerce
+  11.0.1).** Rien lancé, rien vérifié sur le site.
+  - Cause probable, lue dans le code : WordPress déclenche ses tâches en appelant
+    `www.orient-relais.com/wp-cron.php`, qui pointe vers Vercel ; `next.config.ts` ne
+    transmet à OVH que `/wp-admin`, `/wp-login.php`, `/wp-json`, `/wp-content` et
+    `/wp-includes`. C'est un défaut de notre montage : correction en maintenance.
+  - Touché : promotions programmées, statistiques, nettoyage des sessions, mises à
+    jour automatiques, sauvegardes si elles passent par une extension. Non touché en
+    principe : e-mails de commande et stocks (faits au moment de la commande).
+  - À vérifier en premier : comment sont faites les « sauvegardes hebdomadaires » du
+    forfait. Les « mises à jour de sécurité » du forfait couvrent ces 11 mises à jour.
+  - Correction proposée au gestionnaire, hors période de Noël, 2 à 3 h : sauvegarde
+    vérifiée ; tri de l'arriéré (annuler ce qui enverrait des e-mails) ; tâche
+    planifiée OVH horaire sur `wp-cron.php` puis `DISABLE_WP_CRON` ; mises à jour une
+    par une, WooCommerce en dernier, commande test. Il faut l'accès à l'espace OVH.
 - Contrôles sur le site réel : une requête à la fois. L'hébergement OVH ne supporte pas
   les rafales (8 requêtes en parallèle le 11/12 : erreur 500 de l'API et 41 pages en
   `noindex` pendant le test). Pour compter les produits d'une page, compter les
@@ -249,10 +265,12 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   produits certifiés), livraison Belgique / Luxembourg sur demande (mention retirée),
   cadeau de 5 € dès 39 €
   (bandeau permanent `cadeau-5-39`).
-- Déménagement à Rambouillet (10/11), hors site, à faire par Georges (fiche Google,
-  décision d'Adam du 22/12) ou par Adam / Georges (le reste) :
-  adresse de la fiche Google (Google peut redemander une validation), adresse de la
-  boutique dans WooCommerce (Réglages > Général, utilisée dans les emails de commande),
+- Déménagement à Rambouillet (10/11), hors site. Fait par Adam le 22/12 : adresse de
+  la boutique dans WooCommerce (Réglages > Général) ; le titre du mode de retrait
+  (zone France) peut être changé sans effet sur le site, qui ne lit pas les modes
+  d'expédition de WooCommerce. Reste à faire par Georges (fiche Google, décision
+  d'Adam du 22/12) ou par Adam / Georges :
+  adresse de la fiche Google (Google peut redemander une validation),
   adresse d'expédition des comptes Colissimo / Mondial Relay, et nouveau SIRET si
   l'établissement a été transféré (à reporter dans mentions légales, CGV,
   confidentialité). Horaires conservés (lun.-ven. 9 h-18 h), à confirmer.
