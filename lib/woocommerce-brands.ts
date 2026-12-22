@@ -1,10 +1,10 @@
 import { unstable_cache } from "next/cache";
-import { fetchWooProducts, wooGet } from "./woocommerce";
+import { fetchWooProducts, wooGetList } from "./woocommerce";
 import { WooBrand } from "./woocommerce-types";
 import {
-    expectList,
+    WooUnavailableError,
     fallbackOutsideProduction,
-    isNotFoundResponse,
+    isRouteMissing,
     withRetry,
     wooRetryOptions,
 } from "./woo-resilience";
@@ -19,17 +19,20 @@ import {
  */
 const cachedBrands = unstable_cache(
     async (): Promise<WooBrand[]> => {
-        // `null` : l'extension de marques n'expose pas cette route (404), on lit
-        // alors les attributs des produits. Toute autre erreur est une panne.
+        // `null` : WordPress répond que la route des marques n'existe pas (extension
+        // absente), on lit alors les attributs des produits. Toute autre erreur est
+        // une panne, y compris un 404 qui ne vient pas de WordPress.
         const taxonomy = await withRetry(async () => {
             try {
-                const response = await wooGet("products/brands", {
-                    hide_empty: false,
-                    per_page: 50,
-                });
-                return expectList<Record<string, unknown>>(response.data, "marques");
+                const response = await wooGetList<Record<string, unknown>>(
+                    "marques",
+                    "products/brands",
+                    { hide_empty: false, per_page: 50 },
+                    { what: "marques" },
+                );
+                return response.list;
             } catch (error) {
-                if (isNotFoundResponse(error)) return null;
+                if (isRouteMissing(error)) return null;
                 throw error;
             }
         }, wooRetryOptions());
@@ -50,6 +53,13 @@ const cachedBrands = unstable_cache(
 
         // Fallback 1: Extract from local product attributes named "Marque"
         const products = await fetchWooProducts();
+
+        // Des produits rattachés à une marque alors que WooCommerce ne renvoie aucune
+        // marque : la réponse est tronquée. C'est une panne, pas « aucune marque » :
+        // sinon cinq pages marques sur six deviendraient introuvables.
+        if (products.some((product) => (product.brands?.length ?? 0) > 0)) {
+            throw new WooUnavailableError("WooCommerce n'a renvoyé aucune marque alors que des produits en portent");
+        }
         const brandSet = new Set<string>();
         const brands: WooBrand[] = [];
 

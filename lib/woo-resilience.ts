@@ -16,6 +16,14 @@ export class WooUnavailableError extends Error {
     }
 }
 
+/** Appel refusé sans partir : WooCommerce vient d'échouer, on n'insiste pas tout de suite. */
+export class WooPausedError extends WooUnavailableError {
+    constructor(message: string) {
+        super(message);
+        this.name = "WooPausedError";
+    }
+}
+
 /** Vrai pendant `next build`. */
 export function isProductionBuild(): boolean {
     return process.env.NEXT_PHASE === "phase-production-build";
@@ -55,7 +63,15 @@ export function wooRetryOptions(): { retries: number; delayMs: number } {
     return { retries: 1, delayMs: 300 };
 }
 
-/** Relance `fn` après un court délai si elle échoue. */
+/** Les clés de l'API sont refusées (401) : réessayer ne changera rien. */
+export function areKeysRefused(error: unknown): boolean {
+    return (error as { response?: { status?: number } } | null)?.response?.status === 401;
+}
+
+/**
+ * Relance `fn` après un court délai si elle échoue. Pas de relance quand elle ne
+ * peut rien changer : clés refusées, ou appels suspendus après une panne.
+ */
 export async function withRetry<T>(
     fn: () => Promise<T>,
     { retries = 1, delayMs = 300 }: { retries?: number; delayMs?: number } = {},
@@ -66,12 +82,36 @@ export async function withRetry<T>(
             return await fn();
         } catch (error) {
             lastError = error;
+            if (error instanceof WooPausedError || areKeysRefused(error)) break;
             if (attempt < retries) {
                 await new Promise((resolve) => setTimeout(resolve, delayMs));
             }
         }
     }
     throw lastError;
+}
+
+/**
+ * Après un échec, faut-il cesser d'appeler WooCommerce un moment ?
+ *
+ * L'hébergement mutualisé tombe sous la charge : insister pendant une panne la
+ * prolonge. Dès qu'un appel a épuisé ses essais, les suivants de même nature
+ * lèvent tout de suite une erreur de panne (la dernière bonne réponse reste
+ * servie) : 20 secondes en service, une minute pendant un build ou `next dev`.
+ * `allEndpoints` : la pause vaut pour toute l'API (clés refusées, ou travail
+ * sans WooCommerce).
+ */
+export function pauseAfterFailure(
+    consecutiveFailures: number,
+    error?: unknown,
+): { ms: number; allEndpoints: boolean } {
+    const keysRefused = areKeysRefused(error);
+    const withoutWoo = !mustSurfaceOutage();
+    if (!keysRefused && consecutiveFailures <= wooRetryOptions().retries) {
+        return { ms: 0, allEndpoints: false };
+    }
+    const inService = !withoutWoo && !isProductionBuild();
+    return { ms: inService ? 20_000 : 60_000, allEndpoints: withoutWoo || keysRefused };
 }
 
 /**
@@ -85,9 +125,13 @@ export function expectList<T>(data: unknown, what: string): T[] {
     return data as T[];
 }
 
-/** L'API répond 404 : la route n'existe pas (extension absente), ce n'est pas une panne. */
-export function isNotFoundResponse(error: unknown): boolean {
-    return (error as { response?: { status?: number } } | null)?.response?.status === 404;
+/**
+ * WordPress répond lui-même que la route n'existe pas (extension absente) : ce
+ * n'est pas une panne. Un 404 sans ce code vient de l'hébergement : c'en est une.
+ */
+export function isRouteMissing(error: unknown): boolean {
+    const response = (error as { response?: { status?: number; data?: { code?: string } } } | null)?.response;
+    return response?.status === 404 && response.data?.code === "rest_no_route";
 }
 
 /**

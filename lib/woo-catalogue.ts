@@ -17,8 +17,11 @@ const CATEGORY_ALIASES: Record<string, string> = {
 
 const removeAccents = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+/** Slug comparable : minuscules, sans accents (comme WordPress le fait pour `?slug=`). */
+export const normalizeSlug = (slug: string) => removeAccents(slug.toLowerCase());
+
 export function resolveCategorySlug(slug: string): string {
-    const normalized = removeAccents(slug.toLowerCase());
+    const normalized = normalizeSlug(slug);
     return CATEGORY_ALIASES[normalized] ?? normalized;
 }
 
@@ -27,8 +30,10 @@ type CategoryNode = Pick<WooCategory, "id" | "slug" | "parent">;
 /**
  * Produits d'une catégorie, dans l'ordre du catalogue.
  *
- * Même résultat que `?category=ID` côté WooCommerce : si l'arborescence est
- * fournie, les produits rangés dans une sous-catégorie sont inclus.
+ * Même résultat que `?category=ID` côté WooCommerce quand l'arborescence est
+ * fournie : la catégorie et ses sous-catégories, reconnues par leur identifiant.
+ * Sans arborescence (liste des catégories indisponible), on compare le slug et
+ * le nom, faute de mieux.
  */
 export function productsInCategory(
     products: WooProduct[],
@@ -38,7 +43,7 @@ export function productsInCategory(
     const target = resolveCategorySlug(categorySlug);
 
     const ids = new Set<number>();
-    const root = categories.find((category) => removeAccents(category.slug || "") === target);
+    const root = categories.find((category) => normalizeSlug(category.slug || "") === target);
     if (root) {
         const queue = [root.id];
         while (queue.length > 0) {
@@ -51,11 +56,14 @@ export function productsInCategory(
         }
     }
 
+    if (root) {
+        return products.filter((product) => product.categories.some((category) => ids.has(category.id)));
+    }
+
     return products.filter((product) =>
         product.categories.some((category) => {
-            if (ids.has(category.id)) return true;
-            const slug = removeAccents(category.slug || "");
-            const name = removeAccents((category.name || "").toLowerCase()).replace(/ /g, "-");
+            const slug = normalizeSlug(category.slug || "");
+            const name = normalizeSlug(category.name || "").replace(/ /g, "-");
             return slug === target || name === target;
         }),
     );

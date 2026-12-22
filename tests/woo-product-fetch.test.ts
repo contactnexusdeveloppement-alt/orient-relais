@@ -38,7 +38,10 @@ const CREME = {
 const CATALOGUE = [SAVON, HUILE, CREME];
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { response: { status } });
+const httpError = (status: number, code?: string) =>
+    Object.assign(new Error(`HTTP ${status}`), { response: { status, data: code ? { code } : undefined } });
+/** WordPress répond, mais la route n'existe pas (extension absente). */
+const routeMissing = () => httpError(404, "rest_no_route");
 const fail = (error: unknown = new Error("500")) => () => { throw error; };
 
 /** Route les appels simulés. Une fonction est appelée à chaque requête (panne, réponse variable). */
@@ -145,6 +148,7 @@ describe("fetchWooProducts (catalogue)", () => {
         const { WooUnavailableError } = await import("@/lib/woo-resilience");
         const { error } = await settle(fetchWooProducts());
         expect(error).toBeInstanceOf(WooUnavailableError);
+        expect(catalogueCalls()).toBe(2);
     });
 
     it("ne rappelle pas WooCommerce pour des demandes rapprochées ou simultanées", async () => {
@@ -178,13 +182,48 @@ describe("fetchWooProducts (catalogue)", () => {
         expect(catalogueCalls()).toBe(4);
     });
 
-    it("en production, une panne ne suspend pas les appels suivants", async () => {
+    it("en service, pendant une panne, n'insiste pas : un essai toutes les 20 secondes", async () => {
         let down = true;
         mockWoo({ products: () => { if (down) throw new Error("500"); return CATALOGUE; } });
         const { fetchWooProducts } = await loadModule();
+        const { WooPausedError } = await import("@/lib/woo-resilience");
+
         expect((await settle(fetchWooProducts())).error).toBeInstanceOf(Error);
+        expect(catalogueCalls()).toBe(2);
+
+        // Les pages suivantes n'appellent plus l'hébergement : erreur immédiate.
+        for (let i = 0; i < 5; i++) {
+            expect((await settle(fetchWooProducts())).error).toBeInstanceOf(WooPausedError);
+        }
+        expect(catalogueCalls()).toBe(2);
+
+        // 20 secondes plus tard, toujours en panne : un seul essai, pas de relance.
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect((await settle(fetchWooProducts())).error).toBeInstanceOf(Error);
+        expect(catalogueCalls()).toBe(3);
+
+        // WooCommerce revient : le premier appel après la pause réussit.
         down = false;
+        await vi.advanceTimersByTimeAsync(20_000);
         expect((await settle(fetchWooProducts())).value).toHaveLength(3);
+        expect(catalogueCalls()).toBe(4);
+    });
+
+    it("une coupure rattrapée par la relance ne suspend rien", async () => {
+        let attempts = 0;
+        mockWoo({ products: () => { if (++attempts === 1) throw new Error("ECONNRESET"); return CATALOGUE; }, categories: [SAVONS] });
+        const { fetchWooProducts, fetchWooCategories } = await loadModule();
+        expect((await settle(fetchWooProducts())).value).toHaveLength(3);
+        expect((await settle(fetchWooCategories())).value).toHaveLength(1);
+    });
+
+    it("clés refusées (401) : un seul appel, puis plus rien pendant la pause", async () => {
+        mockWoo({ products: fail(httpError(401)), categories: fail(httpError(401)) });
+        const { fetchWooProducts, fetchWooCategories } = await loadModule();
+        expect((await settle(fetchWooProducts())).error).toBeInstanceOf(Error);
+        expect((await settle(fetchWooCategories())).error).toBeInstanceOf(Error);
+        expect((await settle(fetchWooProducts())).error).toBeInstanceOf(Error);
+        expect(get).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -220,6 +259,15 @@ describe("fetchWooProductBySlug", () => {
         const { fetchWooProductBySlug } = await loadModule();
         const { value } = await settle(fetchWooProductBySlug("savon-dalep"));
         expect(value?.slug).toBe("savon-dalep");
+    });
+
+    it("un catalogue en panne ne suspend pas la demande d'un produit seul", async () => {
+        mockWoo({ products: fail(), bySlug: [SAVON] });
+        const { fetchWooProducts, fetchWooProductBySlug } = await loadModule();
+        expect((await settle(fetchWooProducts())).error).toBeInstanceOf(Error);
+        expect((await settle(fetchWooProductBySlug("savon-dalep"))).value?.slug).toBe("savon-dalep");
+        expect(catalogueCalls()).toBe(2);
+        expect(bySlugCalls()).toBe(1);
     });
 
     it("lève une erreur de panne, et non null, quand toute l'API est en panne", async () => {
@@ -299,6 +347,13 @@ describe("catégories", () => {
         expect((await settle(fetchWooCategoryBySlug("inconnue"))).value).toBeNull();
     });
 
+    it("ignore les majuscules et les accents du slug, comme WordPress", async () => {
+        mockWoo({ categories: [NON_CLASSE, SAVONS, SOINS] });
+        const { fetchWooCategoryBySlug } = await loadModule();
+        expect((await settle(fetchWooCategoryBySlug("Savons-Dalep"))).value?.id).toBe(10);
+        expect((await settle(fetchWooCategoryBySlug("soins-et-beauté"))).value?.id).toBe(20);
+    });
+
     it("lève une erreur, jamais une liste vide ni null, quand WooCommerce est en panne", async () => {
         for (const categories of [fail(), { code: "internal_error" }, []]) {
             get.mockReset();
@@ -328,8 +383,8 @@ describe("fetchWooBrands", () => {
         expect(value?.[1]).toMatchObject({ count: 39, image: "https://exemple.test/najel.png" });
     });
 
-    it("lit l'attribut « Marque » des produits quand la route des marques n'existe pas (404)", async () => {
-        mockWoo({ brands: fail(httpError(404)), products: CATALOGUE });
+    it("lit l'attribut « Marque » des produits quand WordPress n'a pas de route des marques", async () => {
+        mockWoo({ brands: fail(routeMissing()), products: CATALOGUE });
         const { fetchWooBrands } = await loadBrands();
         const { value } = await settle(fetchWooBrands());
         expect(value?.map((b) => b.slug)).toEqual(["ayur-vana", "najel"]);
@@ -348,8 +403,37 @@ describe("fetchWooBrands", () => {
         }
     });
 
+    it("lit l'attribut « Marque » quand la boutique n'a vraiment aucune marque", async () => {
+        mockWoo({ brands: [], products: CATALOGUE });
+        const { fetchWooBrands } = await loadBrands();
+        const { value } = await settle(fetchWooBrands());
+        expect(value?.map((b) => b.slug)).toEqual(["ayur-vana", "najel"]);
+    });
+
+    it("liste de marques vide ou route absente alors que des produits portent une marque : panne, pas « Najel » seule", async () => {
+        const withBrand = CATALOGUE.map((product) => ({ ...product, brands: [{ id: 2, name: "Najel", slug: "najel" }] }));
+        for (const brands of [[], fail(routeMissing())]) {
+            get.mockReset();
+            mockWoo({ brands, products: withBrand });
+            const { fetchWooBrands } = await loadBrands();
+            const { WooUnavailableError } = await import("@/lib/woo-resilience");
+            const { value, error } = await settle(fetchWooBrands());
+            expect(value).toBeUndefined();
+            expect(error).toBeInstanceOf(WooUnavailableError);
+        }
+    });
+
+    it("un 404 qui ne vient pas de WordPress est une panne", async () => {
+        mockWoo({ brands: fail(httpError(404)), products: CATALOGUE });
+        const { fetchWooBrands } = await loadBrands();
+        const { value, error } = await settle(fetchWooBrands());
+        expect(value).toBeUndefined();
+        expect(error).toBeInstanceOf(Error);
+        expect(calls("products/brands")).toBe(2);
+    });
+
     it("lève une erreur si la route des marques manque et que le catalogue est en panne", async () => {
-        mockWoo({ brands: fail(httpError(404)), products: fail() });
+        mockWoo({ brands: fail(routeMissing()), products: fail() });
         const { fetchWooBrands } = await loadBrands();
         const { value, error } = await settle(fetchWooBrands());
         expect(value).toBeUndefined();

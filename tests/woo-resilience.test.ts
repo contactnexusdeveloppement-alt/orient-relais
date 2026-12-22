@@ -4,11 +4,14 @@ import {
     createSingleFlight,
     expectList,
     fallbackOutsideProduction,
-    isNotFoundResponse,
+    isRouteMissing,
+    pauseAfterFailure,
     isDeployBuild,
     isScratchBuild,
     mustSurfaceOutage,
     productFromCatalogueOrApi,
+    WooPausedError,
+    areKeysRefused,
     withRetry,
     wooRetryOptions,
 } from "@/lib/woo-resilience";
@@ -52,12 +55,64 @@ describe("expectList", () => {
     });
 });
 
-describe("isNotFoundResponse", () => {
-    it("ne reconnaît que le 404 comme « route absente »", () => {
-        expect(isNotFoundResponse({ response: { status: 404 } })).toBe(true);
-        expect(isNotFoundResponse({ response: { status: 500 } })).toBe(false);
-        expect(isNotFoundResponse(new Error("ECONNRESET"))).toBe(false);
-        expect(isNotFoundResponse(null)).toBe(false);
+describe("isRouteMissing", () => {
+    it("ne reconnaît que le 404 de WordPress « route absente »", () => {
+        expect(isRouteMissing({ response: { status: 404, data: { code: "rest_no_route" } } })).toBe(true);
+        // Un 404 de l'hébergement (page d'erreur, maintenance) est une panne.
+        expect(isRouteMissing({ response: { status: 404 } })).toBe(false);
+        expect(isRouteMissing({ response: { status: 404, data: "<html>Not Found</html>" } })).toBe(false);
+        expect(isRouteMissing({ response: { status: 500, data: { code: "rest_no_route" } } })).toBe(false);
+        expect(isRouteMissing(new Error("ECONNRESET"))).toBe(false);
+        expect(isRouteMissing(null)).toBe(false);
+    });
+});
+
+describe("relances inutiles", () => {
+    it("ne relance pas quand les clés sont refusées (401)", async () => {
+        const refused = Object.assign(new Error("401"), { response: { status: 401 } });
+        expect(areKeysRefused(refused)).toBe(true);
+        expect(areKeysRefused({ response: { status: 403 } })).toBe(false);
+        const fn = vi.fn().mockRejectedValue(refused);
+        await expect(withRetry(fn, { retries: 3, delayMs: 1 })).rejects.toBe(refused);
+        expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it("ne relance pas quand les appels sont suspendus", async () => {
+        const paused = new WooPausedError("suspendu");
+        const fn = vi.fn().mockRejectedValue(paused);
+        await expect(withRetry(fn, { retries: 3, delayMs: 1 })).rejects.toBe(paused);
+        expect(fn).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("pauseAfterFailure", () => {
+    const refused = { response: { status: 401 } };
+
+    it("en service : rien tant que la relance n'a pas échoué, puis 20 secondes pour cette nature d'appel", () => {
+        expect(pauseAfterFailure(1)).toEqual({ ms: 0, allEndpoints: false });
+        expect(pauseAfterFailure(2)).toEqual({ ms: 20_000, allEndpoints: false });
+        expect(pauseAfterFailure(7)).toEqual({ ms: 20_000, allEndpoints: false });
+    });
+
+    it("build à mettre en ligne : une minute, une fois les quatre essais épuisés", () => {
+        vi.stubEnv("NEXT_PHASE", "phase-production-build");
+        expect(pauseAfterFailure(3)).toEqual({ ms: 0, allEndpoints: false });
+        expect(pauseAfterFailure(4)).toEqual({ ms: 60_000, allEndpoints: false });
+    });
+
+    it("build d'essai et next dev : une minute pour toute l'API dès le premier échec", () => {
+        vi.stubEnv("NEXT_PHASE", "phase-production-build");
+        vi.stubEnv("WOO_ALLOW_EMPTY_BUILD", "1");
+        expect(pauseAfterFailure(1)).toEqual({ ms: 60_000, allEndpoints: true });
+        vi.unstubAllEnvs();
+        vi.stubEnv("NODE_ENV", "development");
+        expect(pauseAfterFailure(1)).toEqual({ ms: 60_000, allEndpoints: true });
+    });
+
+    it("clés refusées : pause immédiate pour toute l'API", () => {
+        expect(pauseAfterFailure(1, refused)).toEqual({ ms: 20_000, allEndpoints: true });
+        vi.stubEnv("NEXT_PHASE", "phase-production-build");
+        expect(pauseAfterFailure(1, refused)).toEqual({ ms: 60_000, allEndpoints: true });
     });
 });
 
@@ -210,6 +265,15 @@ describe("productsInCategory", () => {
 
     it("renvoie une liste vide pour une catégorie sans produit", () => {
         expect(productsInCategory(catalogue, "miel", tree)).toEqual([]);
+    });
+
+    it("ne mélange pas deux catégories de même nom quand l'arborescence est connue", () => {
+        const MIEL = { id: 30, name: "Miel", slug: "miel" };
+        const MIEL_2 = { id: 31, name: "Miel", slug: "miel-2" };
+        const list = [product(1, [MIEL]), product(2, [MIEL_2])];
+        const known = [{ id: 30, slug: "miel", parent: 0 }, { id: 31, slug: "miel-2", parent: 0 }];
+        expect(productsInCategory(list, "miel", known).map((p) => p.id)).toEqual([1]);
+        expect(productsInCategory(list, "miel-2", known).map((p) => p.id)).toEqual([2]);
     });
 });
 

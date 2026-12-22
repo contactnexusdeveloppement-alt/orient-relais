@@ -2,16 +2,18 @@ import WooCommerceRestApi from "@woocommerce/woocommerce-rest-api";
 import { WooProduct, WooCategory } from "@/lib/woocommerce-types";
 import { unstable_cache } from "next/cache";
 import {
+    WooPausedError,
     WooUnavailableError,
     createSingleFlight,
     expectList,
     fallbackOutsideProduction,
-    mustSurfaceOutage,
+    isRouteMissing,
+    pauseAfterFailure,
     productFromCatalogueOrApi,
     withRetry,
     wooRetryOptions,
 } from "@/lib/woo-resilience";
-import { featuredProducts, productsInCategory, promoProducts } from "@/lib/woo-catalogue";
+import { featuredProducts, normalizeSlug, productsInCategory, promoProducts } from "@/lib/woo-catalogue";
 
 // Ensure we always use the www version to avoid Vercel 308 redirects that break the API client
 let wooUrl = process.env.NEXT_PUBLIC_WOOCOMMERCE_URL || "https://www.orient-relais.com";
@@ -48,20 +50,48 @@ function setCache<T>(key: string, data: T): void {
 // Les appels simultanés de même nature partent une seule fois vers WooCommerce.
 const singleFlight = createSingleFlight();
 
-// Hors production (build local, `next dev`), après un échec on n'insiste pas
-// pendant une minute : un build lancé avec des clés factices ne doit pas
-// multiplier les appels vers le site réel.
-let pausedUntil = 0;
+// Après une panne, on n'insiste pas tout de suite (voir `pauseAfterFailure`).
+// Une pause par nature d'appel : un catalogue en panne ne bloque pas la demande
+// d'un produit seul, plus légère pour l'hébergement.
+type WooCall = "catalogue" | "produit" | "categories" | "marques";
+const failures = new Map<WooCall, number>();
+const pausedUntil = new Map<WooCall | "*", number>();
 
-/** Appel GET à l'API WooCommerce : le seul point de sortie vers l'hébergement. */
-export async function wooGet(endpoint: string, params?: Record<string, unknown>) {
-    if (Date.now() < pausedUntil) {
-        throw new WooUnavailableError("WooCommerce indisponible : appels suspendus hors production");
+const isPaused = (call: WooCall) =>
+    Date.now() < Math.max(pausedUntil.get(call) ?? 0, pausedUntil.get("*") ?? 0);
+
+/**
+ * Lit une liste dans l'API WooCommerce : le seul point de sortie vers l'hébergement.
+ * Lève une erreur si la réponse n'est pas une liste, ou si elle est vide alors
+ * qu'elle ne peut pas l'être (`allowEmpty: false`).
+ */
+export async function wooGetList<T>(
+    call: WooCall,
+    endpoint: string,
+    params: Record<string, unknown>,
+    { what, allowEmpty = true }: { what: string; allowEmpty?: boolean },
+): Promise<{ list: T[]; headers: Record<string, string> }> {
+    if (isPaused(call)) {
+        throw new WooPausedError(`WooCommerce indisponible : appels suspendus après une panne (${what})`);
     }
     try {
-        return await client.get(endpoint, params);
+        const response = await client.get(endpoint, params);
+        const list = expectList<T>(response.data, what);
+        if (!allowEmpty && list.length === 0) {
+            throw new WooUnavailableError(`WooCommerce a renvoyé une liste vide (${what})`);
+        }
+        failures.set(call, 0);
+        return { list, headers: response.headers ?? {} };
     } catch (error) {
-        if (!mustSurfaceOutage()) pausedUntil = Date.now() + 60_000;
+        // WordPress répond que la route n'existe pas : il fonctionne, ce n'est pas une panne.
+        if (isRouteMissing(error)) {
+            failures.set(call, 0);
+            throw error;
+        }
+        const count = (failures.get(call) ?? 0) + 1;
+        failures.set(call, count);
+        const pause = pauseAfterFailure(count, error);
+        if (pause.ms > 0) pausedUntil.set(pause.allEndpoints ? "*" : call, Date.now() + pause.ms);
         throw error;
     }
 }
@@ -148,14 +178,16 @@ async function loadCatalogue(): Promise<WooProduct[]> {
         do {
             const currentPage = page;
             const response = await withRetry(async () => {
-                const result = await wooGet("products", {
-                    per_page: 100,
-                    page: currentPage,
-                    status: "publish",
-                });
+                const result = await wooGetList<WooProduct>(
+                    "catalogue",
+                    "products",
+                    { per_page: 100, page: currentPage, status: "publish" },
+                    // Une boutique sans aucun produit publié n'existe pas : réponse tronquée.
+                    { what: "liste des produits", allowEmpty: currentPage > 1 },
+                );
                 return {
-                    list: expectList<WooProduct>(result.data, "liste des produits"),
-                    totalPages: parseInt(result.headers?.["x-wp-totalpages"] || "1", 10),
+                    list: result.list,
+                    totalPages: parseInt(result.headers["x-wp-totalpages"] || "1", 10),
                 };
             }, wooRetryOptions());
 
@@ -163,11 +195,6 @@ async function loadCatalogue(): Promise<WooProduct[]> {
             totalPages = response.totalPages;
             page++;
         } while (page <= totalPages && page <= 10);
-
-        // Une boutique sans aucun produit publié n'existe pas : réponse tronquée.
-        if (products.length === 0) {
-            throw new WooUnavailableError("WooCommerce a renvoyé un catalogue vide");
-        }
 
         setCache("catalogue", products);
         return products;
@@ -193,13 +220,16 @@ export const fetchWooProducts = (): Promise<WooProduct[]> =>
  */
 const cachedProductBySlug = (slug: string) => unstable_cache(
     async (s: string): Promise<WooProduct | null> => {
-        const list = await withRetry(async () => {
-            const response = await wooGet("products", {
-                slug: s,
-                status: "publish",
-            });
-            return expectList<WooProduct>(response.data, `produit "${s}"`);
-        }, wooRetryOptions());
+        const list = await withRetry(
+            async () =>
+                (await wooGetList<WooProduct>(
+                    "produit",
+                    "products",
+                    { slug: s, status: "publish" },
+                    { what: `produit "${s}"` },
+                )).list,
+            wooRetryOptions(),
+        );
 
         return list.length > 0 ? ensureSlug(list[0]) : null;
     },
@@ -269,19 +299,18 @@ export async function searchWooProducts(query: string): Promise<WooProduct[]> {
 const cachedAllCategories = unstable_cache(
     async (): Promise<WooCategory[]> => {
         const list = await singleFlight("categories", () =>
-            withRetry(async () => {
-                const response = await wooGet("products/categories", {
-                    per_page: 100,
-                    hide_empty: false,
-                });
-                return expectList<WooCategory>(response.data, "catégories");
-            }, wooRetryOptions()),
+            withRetry(
+                async () =>
+                    (await wooGetList<WooCategory>(
+                        "categories",
+                        "products/categories",
+                        { per_page: 100, hide_empty: false },
+                        // WooCommerce a toujours au moins la catégorie par défaut : liste vide = réponse tronquée.
+                        { what: "catégories", allowEmpty: false },
+                    )).list,
+                wooRetryOptions(),
+            ),
         );
-
-        // WooCommerce a toujours au moins la catégorie par défaut : liste vide = réponse tronquée.
-        if (list.length === 0) {
-            throw new WooUnavailableError("WooCommerce n'a renvoyé aucune catégorie");
-        }
 
         return list.map((cat) => ({ ...cat, name: decodeHtmlEntities(cat.name) }));
     },
@@ -305,9 +334,11 @@ export async function fetchWooCategories(): Promise<WooCategory[]> {
 
 /**
  * Une catégorie par slug, tirée de la liste en cache : `null` si elle n'existe pas.
+ * Majuscules et accents sont ignorés, comme le faisait WordPress avec `?slug=`.
  */
 export async function fetchWooCategoryBySlug(slug: string): Promise<WooCategory | null> {
-    return (await allCategories()).find((cat) => cat.slug === slug) ?? null;
+    const target = normalizeSlug(slug);
+    return (await allCategories()).find((cat) => normalizeSlug(cat.slug || "") === target) ?? null;
 }
 
 export default client;
