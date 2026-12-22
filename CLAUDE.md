@@ -196,9 +196,17 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
       faux serveur local (modification de `next.config.ts` à ne pas commiter), et
       `touch -d "20 minutes ago"` sur `.next/cache/fetch-cache` et `.next/server/app`
       pour simuler l'expiration des caches.
-  - **Mise en ligne du correctif complet**, en deux temps. Étape 1 : feu vert du
-    gestionnaire le 22/12, une fois la relecture indépendante revenue sans point
-    bloquant. Étape 2 : accord d'Adam à lire dans la session gestionnaire.
+  - **Mise en ligne du correctif complet**, en deux temps. Étape 1 faite le 22/12
+    (feu vert du gestionnaire) : preview `dpl_2uonPa2812U8im3gUL8oR5QBJhGV`, commit
+    b510c40, build réussi en 30 s (46 pages, aucune erreur). Contrôle une requête à
+    la fois : accueil 24, boutique 83, 6 marques (Najel 68, Ayur-vana 11, Terra
+    Etica 8, Miel Lacourcelle 4, Graine Sauvage 3, Aosa Véritable 1), catégories
+    12 / 15 / 19 / 22 / 5 / 5 / 5 / 1 / 1, cinq fiches jamais générées affichées à
+    la première visite, plan du site 117 adresses (83 fiches, 9 catégories, 6
+    marques). Accueil (mêmes 24 fiches, même ordre) et plan du site identiques à la
+    production. Première page générée à la demande : 5 s (le catalogue vient
+    d'OVH), les suivantes 0,3 s. **Étape 2 (`master`) : accord d'Adam à lire dans la
+    session gestionnaire.**
     1. Pousser la branche `claude/wonderful-volta-opldz7` : Vercel construit une
        preview avec le nouveau code (7 ou 8 appels à OVH, pas 227). Y vérifier ce
        qui n'est pas mesurable en local : le build passe, les listes sont complètes,
