@@ -148,9 +148,11 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
   - En production depuis le 11/12 : correctif minimal, pour les fiches seulement
     (commit 5a25bb0, accord d'Adam lu à la source). Retour arrière : déploiement
     `dpl_EkSbicmpCXcshueJkom8BGVUy74g` (commit 12685c5).
-  - **Correctif complet prêt en local (commits 30d609b du 21/12 et 74538e6 du 22/12),
-    ni poussé ni déployé.** Maintenance incluse dans le forfait, sans changement
-    visible. Accord à obtenir avant de pousser (gestionnaire, Adam informé).
+  - **Correctif complet (commits 30d609b, 74538e6 et b510c40) : poussé le 22/12 sur
+    la branche `claude/wonderful-volta-opldz7` (preview Vercel), pas encore sur
+    `master`.** Maintenance incluse dans le forfait, sans changement visible.
+    Relecture indépendante du 22/12 : rien de bloquant, cinq points corrigés dans
+    b510c40.
     - Le catalogue est chargé une seule fois (`fetchWooProducts`, cache de 5 min).
       Fiches, catégories, produits mis en avant, promotions et pages marques en sont
       déduits (`lib/woo-catalogue.ts`). Catégories et marques : un appel chacune. Tout
@@ -171,7 +173,20 @@ Les lignes antérieures au 05/10/2026 ont été reconstituées à partir de l'hi
     - `vercel.json` + `scripts/vercel-ignore.sh` : pas de build quand seuls des
       fichiers `*.md` ont changé depuis le dernier déploiement réussi de la branche.
       À vérifier au premier push de documentation (déploiement ignoré dans Vercel).
+    - Pendant une panne, on n'insiste pas : dès qu'un appel a épuisé ses essais, les
+      appels de même nature (catalogue, produit seul, catégories, marques) sont
+      refusés sans partir pendant 20 secondes (une minute pendant un build). Les
+      pages en ligne restent servies. Mesuré en local : 6 appels pendant une panne,
+      contre 22 sans cette pause.
+    - Marques : une liste vide, ou un 404 qui ne vient pas de WordPress, est une panne
+      dès que des produits portent une marque. Sinon le repli sur l'attribut
+      « Marque » ne connaît que Najel et cinq pages marques deviennent introuvables.
     - Différence connue : l'accueil se rafraîchit toutes les 5 min au lieu de 2.
+    - Limites connues, non corrigées : aucun délai d'expiration sur les appels à
+      WooCommerce (durée réelle des réponses d'OVH non mesurée) ; Next ne garde pas
+      en cache une réponse de plus de 2 Mo (le catalogue en est loin en local, à
+      surveiller dans les journaux Vercel : « items over 2MB can not be cached ») ;
+      le catalogue et les marques ont deux entrées de cache (pages et plan du site).
     - Cas restant, voulu : cache de données vide ET OVH en panne au même moment. Une
       page jamais générée répond alors 500 (erreur passagère, non mise en cache) au
       lieu d'« introuvable » ; les pages déjà générées restent intactes.
